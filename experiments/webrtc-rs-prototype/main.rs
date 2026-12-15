@@ -1,5 +1,4 @@
-#[path = "../../src/transport.rs"]
-mod transport;
+use avatar_transport as transport;
 use axum::{
     Router,
     routing::{get, post},

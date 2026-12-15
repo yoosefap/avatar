@@ -1,5 +1,5 @@
-use crate::transport::{self, Output, Peer};
 use anyhow::{Result, ensure};
+use avatar_transport::{self as transport, Output, Peer};
 use std::sync::{
     Arc, OnceLock, Weak,
     atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed},
@@ -23,8 +23,8 @@ pub struct Feed {
     ssrc: AtomicU32,
     last: std::sync::Mutex<Option<Instant>>,
 }
-impl Feed {
-    pub fn new(allowed: bool) -> Arc<Self> {
+impl avatar_core::Publication for Feed {
+    fn new(allowed: bool) -> Arc<Self> {
         Arc::new(Self {
             allowed: AtomicBool::new(allowed),
             tracks: transport::tracks(),
@@ -33,6 +33,17 @@ impl Feed {
             last: Default::default(),
         })
     }
+    fn permit(self: &Arc<Self>, on: bool) {
+        self.allowed.store(on, Relaxed);
+        if on {
+            let feed = self.clone();
+            tokio::spawn(async move {
+                feed.keyframe().await;
+            });
+        }
+    }
+}
+impl Feed {
     pub fn publish(self: &Arc<Self>, pc: &Peer, stats: Arc<Counters>) -> Result<()> {
         ensure!(
             self.source.set(Arc::downgrade(pc)).is_ok(),

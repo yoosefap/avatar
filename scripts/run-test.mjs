@@ -3,7 +3,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 const echo = process.argv.includes('--echo')
 const exe = process.argv.includes('--release') ? 'release' : 'debug'
 const server = spawn(
-  'target/' + exe + '/' + (echo ? 'examples/echo' : 'rtc-server'),
+  'target/' + exe + '/' + (echo ? 'examples/echo' : 'avatar-server'),
   [],
   {
     windowsHide: true,

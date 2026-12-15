@@ -9,7 +9,7 @@ $env:RTC_ORIGIN='https://meet.example.test:8443'
 $env:RTC_CERT='C:\certs\chain.pem'
 $env:RTC_KEY='C:\certs\key.pem'
 $env:RTC_CREATE_KEY=Read-Host 'Room creation key' -MaskInput
-.\target\release\rtc-server.exe
+.\target\release\avatar-server.exe
 ```
 
 در PowerShell 7 اجرا کنید. نام و پورت مبدأ را بدون اسلش انتهایی بنویسید. در مرورگر همان نشانی HTTPS را باز کنید و برای ایجاد اتاق کلید را وارد کنید. مهمان تنها به لینک دعوت نیاز دارد. مجوز TCP پورت انتخابی و UDP پورت‌های پویای فرایند را فقط برای شبکهٔ مورد اعتماد بررسی کنید. HTTP روی آدرس غیرمحلی پذیرفته نمی‌شود. رسانه از آدرس‌های خصوصی IPv4 قابل‌دسترسی سرور استفاده می‌کند و محدود به کارت انتخابی برای HTTPS نیست.

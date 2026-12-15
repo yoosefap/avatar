@@ -1,0 +1,18 @@
+[package]
+name = "avatar-transport"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+webrtc.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+tokio.workspace = true
+
+[[example]]
+name = "echo"
+path = "../../experiments/webrtc-rs-prototype/main.rs"

@@ -5,3 +5,8 @@
 *.pem
 .env
 experiments/*/target/
+
+/.agents/
+.env.*
+*.key
+*.pfx

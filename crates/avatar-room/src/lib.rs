@@ -1,78 +1,35 @@
-use crate::media::{Counters, Feed};
-use serde::{Deserialize, Serialize};
+//! In-memory room policy independent of the WebRTC implementation.
+use avatar_core::{Action, CAPACITY, Publication, id};
+use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
-    sync::{Arc, atomic::Ordering::Relaxed},
+    sync::Arc,
     time::{Duration, Instant},
 };
-use tokio::sync::{Mutex, mpsc};
-pub type Rooms = Arc<Mutex<BTreeMap<String, Room>>>;
-#[derive(Clone, Default)]
-pub struct App {
-    pub create_key: Option<Arc<String>>,
-    pub rooms: Rooms,
-    pub stats: Arc<Counters>,
-}
-pub fn id() -> String {
-    uuid::Uuid::new_v4().simple().to_string()
-}
+use tokio::sync::mpsc;
 #[derive(Serialize)]
-pub struct Member {
+#[serde(bound = "")]
+pub struct Member<F> {
     pub name: String,
     pub host: bool,
     pub hand: bool,
     pub allowed: bool,
     pub sharing: bool,
     #[serde(skip)]
-    pub feed: Arc<Feed>,
+    pub feed: Arc<F>,
     #[serde(skip)]
     pub tx: mpsc::Sender<Value>,
 }
-#[derive(Deserialize)]
-#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
-pub enum Action {
-    Chat {
-        text: String,
-    },
-    Hand {
-        on: bool,
-    },
-    Lock {
-        on: bool,
-    },
-    Share {
-        on: bool,
-    },
-    Permit {
-        target: String,
-        on: bool,
-    },
-    Kick {
-        target: String,
-    },
-    End,
-    Offer {
-        target: String,
-        sdp: String,
-        video: bool,
-        request: u32,
-    },
-    Drop {
-        target: String,
-    },
-    Pong,
-    Leave,
-}
-pub struct Room {
+pub struct Room<F> {
     pub owner: String,
-    pub members: BTreeMap<String, Member>,
+    pub members: BTreeMap<String, Member<F>>,
     pub locked: bool,
     pub classroom: bool,
     empty_since: Instant,
     ended: bool,
 }
-impl Room {
+impl<F: Publication> Room<F> {
     pub fn new(classroom: bool) -> Self {
         Self {
             owner: id(),
@@ -101,7 +58,7 @@ impl Room {
         if self.locked && !host {
             return Err("locked");
         }
-        if self.members.len() >= 8 {
+        if self.members.len() >= CAPACITY {
             return Err("full");
         }
         if name.trim().is_empty() || name.chars().count() > 40 || name.chars().any(char::is_control)
@@ -117,7 +74,7 @@ impl Room {
                 allowed,
                 hand: false,
                 sharing: false,
-                feed: Feed::new(allowed),
+                feed: F::new(allowed),
                 tx,
             },
         );
@@ -126,7 +83,7 @@ impl Room {
     }
     pub fn remove(&mut self, uid: &str) {
         if let Some(m) = self.members.remove(uid) {
-            m.feed.allowed.store(false, Relaxed);
+            m.feed.permit(false);
             if self.members.is_empty() {
                 self.empty_since = Instant::now();
             }
@@ -159,15 +116,9 @@ impl Room {
                     .filter(|m| !m.host)
                     .ok_or("denied")?;
                 m.allowed = on;
-                m.feed.allowed.store(on, Relaxed);
+                m.feed.permit(on);
                 if !on {
                     m.sharing = false;
-                }
-                let feed = m.feed.clone();
-                if on {
-                    tokio::spawn(async move {
-                        feed.keyframe().await;
-                    });
                 }
             }
             Action::Kick { target } if me.host => {
@@ -179,7 +130,7 @@ impl Room {
             }
             Action::End if me.host => {
                 for m in self.members.values() {
-                    m.feed.allowed.store(false, Relaxed);
+                    m.feed.permit(false);
                 }
                 self.members.clear();
                 self.locked = true;
@@ -195,15 +146,25 @@ impl Room {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+    struct TestFeed(AtomicBool);
+    impl Publication for TestFeed {
+        fn new(on: bool) -> Arc<Self> {
+            Arc::new(Self(on.into()))
+        }
+        fn permit(self: &Arc<Self>, on: bool) {
+            self.0.store(on, Relaxed);
+        }
+    }
     #[test]
     fn classroom_bounds() {
-        let mut r = Room::new(true);
+        let mut r = Room::<TestFeed>::new(true);
         let owner = r.owner.clone();
         let (tx, _rx) = mpsc::channel(64);
         assert!(r.join("x", "x", "wrong", tx.clone()).is_err());
         r.join("h", "t", &owner, tx.clone()).unwrap();
         r.join("g", "s", "", tx.clone()).unwrap();
-        assert!(!r.members["g"].feed.allowed.load(Relaxed));
+        assert!(!r.members["g"].feed.0.load(Relaxed));
         assert!(r.apply("g", Action::Lock { on: true }).is_err());
         assert!(r.apply("g", Action::Kick { target: "h".into() }).is_err());
         r.apply("h", Action::Lock { on: true }).unwrap();
@@ -215,7 +176,7 @@ mod tests {
     }
     #[test]
     fn capacity() {
-        let mut r = Room::new(false);
+        let mut r = Room::<TestFeed>::new(false);
         for n in 0..9 {
             assert_eq!(
                 r.join(&n.to_string(), "guest", "", mpsc::channel(10).0)

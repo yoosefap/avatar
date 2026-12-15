@@ -1,27 +1,26 @@
-use crate::{
-    media,
-    room::{Action, App, id},
-    transport::{self, Peer},
-};
+//! Connection lifecycle and signaling. No RTP processing in the session loop.
+use avatar_core::{Action, CAPACITY, Join, id};
+use avatar_sfu::{self as media, Counters, Feed};
+use avatar_transport::{self as transport, Peer};
+use std::sync::Arc;
+use tokio::sync::Mutex;
+pub type Room = avatar_room::Room<Feed>;
+pub type Rooms = Arc<Mutex<BTreeMap<String, Room>>>;
+#[derive(Clone, Default)]
+pub struct App {
+    pub create_key: Option<Arc<String>>,
+    pub rooms: Rooms,
+    pub stats: Arc<Counters>,
+}
 use anyhow::{Context, Result, ensure};
 use axum::extract::ws::{Message, WebSocket};
-use serde::Deserialize;
+
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use tokio::{
     sync::mpsc,
     time::{Duration, Instant, timeout},
 };
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Join {
-    room: String,
-    name: String,
-    #[serde(default)]
-    owner: String,
-    v: u8,
-}
-
 async fn send(ws: &mut WebSocket, v: Value) -> Result<()> {
     timeout(
         Duration::from_secs(5),
@@ -45,7 +44,7 @@ impl Session {
     async fn offer(&mut self, target: String, sdp: String, video: bool) -> Result<String> {
         let up = target == "self";
         ensure!(
-            !self.peers.contains_key(&target) && self.peers.len() < 8 && target != self.uid,
+            !self.peers.contains_key(&target) && self.peers.len() < CAPACITY && target != self.uid,
             "invalid route"
         );
         media::validate(&sdp, up, video)?;

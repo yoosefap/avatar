@@ -1,7 +1,5 @@
-mod media;
-mod room;
-mod signal;
-mod transport;
+use avatar_core::id;
+use avatar_signaling::{self as signal, App, Room};
 use axum::{
     Json, Router,
     extract::{Request, State, WebSocketUpgrade},
@@ -10,7 +8,6 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
-use room::{App, Room, id};
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::atomic::Ordering::Relaxed;
@@ -143,14 +140,14 @@ async fn main() -> anyhow::Result<()> {
     let router = Router::new()
         .route(
             "/",
-            get(|| async { Html(include_str!("../web/index.html")) }),
+            get(|| async { Html(include_str!("../../web/index.html")) }),
         )
         .route(
             "/app.js",
             get(|| async {
                 (
                     [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-                    include_str!("../web/app.js"),
+                    include_str!("../../web/app.js"),
                 )
             }),
         )
@@ -159,7 +156,7 @@ async fn main() -> anyhow::Result<()> {
             get(|| async {
                 (
                     [(header::CONTENT_TYPE, "text/css")],
-                    include_str!("../web/app.css"),
+                    include_str!("../../web/app.css"),
                 )
             }),
         )
@@ -196,13 +193,13 @@ async fn main() -> anyhow::Result<()> {
         .await?;
         let listener = std::net::TcpListener::bind((bind, port))?;
         listener.set_nonblocking(true)?;
-        println!("Hamnava · {o}");
+        println!("Avatar · {o}");
         axum_server::from_tcp_rustls(listener, config)?
             .serve(router.into_make_service())
             .await?;
     } else {
         let listener = tokio::net::TcpListener::bind((bind, port)).await?;
-        println!("Hamnava · http://localhost:{port}");
+        println!("Avatar · http://localhost:{port}");
         axum::serve(listener, router).await?;
     }
     Ok(())

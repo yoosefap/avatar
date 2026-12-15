@@ -7,7 +7,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 const [cert, pem] = process.argv.slice(2)
 const key = randomBytes(32).toString('hex')
 const origin = 'https://127.0.0.1:8096'
-const server = spawn('target/debug/rtc-server', [], {
+const server = spawn('target/debug/avatar-server', [], {
   windowsHide: true,
   stdio: 'inherit',
   env: {

@@ -124,6 +124,73 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
+name = "avatar-core"
+version = "0.2.0"
+dependencies = [
+ "serde",
+ "uuid",
+]
+
+[[package]]
+name = "avatar-room"
+version = "0.2.0"
+dependencies = [
+ "avatar-core",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "avatar-server"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "avatar-core",
+ "avatar-signaling",
+ "axum",
+ "axum-server",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "avatar-sfu"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "avatar-core",
+ "avatar-transport",
+ "tokio",
+ "webrtc",
+]
+
+[[package]]
+name = "avatar-signaling"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "avatar-core",
+ "avatar-room",
+ "avatar-sfu",
+ "avatar-transport",
+ "axum",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "avatar-transport"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "tokio",
+ "webrtc",
+]
+
+[[package]]
 name = "axum"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1551,20 +1618,6 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
-]
-
-[[package]]
-name = "rtc-server"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "axum",
- "axum-server",
- "serde",
- "serde_json",
- "tokio",
- "uuid",
- "webrtc",
 ]
 
 [[package]]
