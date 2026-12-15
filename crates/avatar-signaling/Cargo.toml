@@ -6,6 +6,7 @@ publish.workspace = true
 repository.workspace = true
 
 [dependencies]
+avatar-network.workspace = true
 avatar-core.workspace = true
 avatar-room.workspace = true
 avatar-sfu.workspace = true

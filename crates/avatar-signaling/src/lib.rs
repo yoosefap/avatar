@@ -8,6 +8,7 @@ pub type Room = avatar_room::Room<Feed>;
 pub type Rooms = Arc<Mutex<BTreeMap<String, Room>>>;
 #[derive(Clone, Default)]
 pub struct App {
+    pub network: Arc<avatar_network::Network>,
     pub create_key: Option<Arc<String>>,
     pub rooms: Rooms,
     pub stats: Arc<Counters>,
@@ -59,7 +60,7 @@ impl Session {
                 .feed
                 .clone()
         };
-        let pc = transport::open().await?;
+        let pc = transport::open(self.app.network.media).await?;
         self.peers.insert(target, pc.clone());
         if up {
             feed.publish(&pc, self.app.stats.clone())?;
@@ -143,9 +144,14 @@ impl Session {
         }
     }
     async fn run(&mut self, ws: &mut WebSocket, mut rx: mpsc::Receiver<Value>) -> Result<()> {
-        send(ws, json!({"op":"joined","id":self.uid,"v":1})).await?;
+        send(
+            ws,
+            json!({"op":"joined","id":self.uid,"v":1,"ice":self.app.network.browser(&self.uid)?}),
+        )
+        .await?;
         let mut tick = tokio::time::interval(Duration::from_secs(10));
         let mut last = Instant::now();
+        let mut issued = Instant::now();
         let mut count = 0;
         let mut start = last;
         loop {
@@ -160,6 +166,10 @@ impl Session {
                 }
                 _ = tick.tick() => {
                     ensure!(last.elapsed()<Duration::from_secs(45),"timeout");
+                    if self.app.network.has_turn() && issued.elapsed()>=Duration::from_secs(1800) {
+                        send(ws,json!({"op":"ice","ice":self.app.network.browser(&self.uid)?})).await?;
+                        issued=Instant::now();
+                    }
                     send(ws,json!({"op":"ping"})).await?;
                 }
                 incoming = ws.recv() => {

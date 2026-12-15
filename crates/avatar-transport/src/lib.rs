@@ -30,7 +30,7 @@ fn codec(mime: &str) -> RTCRtpCodecCapability {
         ..Default::default()
     }
 }
-pub async fn open() -> Result<Peer> {
+pub async fn open(policy: avatar_network::Media) -> Result<Peer> {
     let mut media = MediaEngine::default();
     for (mime, pt, kind) in [
         (
@@ -56,10 +56,21 @@ pub async fn open() -> Result<Peer> {
     let registry = register_default_interceptors(Default::default(), &mut media)?;
     let mut settings = SettingEngine::default();
     settings.set_lite(true);
-    settings.set_include_loopback_candidate(true);
-    settings.set_ip_filter(Box::new(
-        |ip| matches!(ip,std::net::IpAddr::V4(v) if v.is_private() || v.is_loopback()),
-    ));
+    settings.set_include_loopback_candidate(policy.interface.is_none());
+    settings.set_ip_filter(Box::new(move |ip| match policy.interface {
+        Some(local) => ip == std::net::IpAddr::V4(local),
+        None => matches!(ip,std::net::IpAddr::V4(v) if v.is_private()||v.is_loopback()),
+    }));
+    if let Some(ip) = policy.advertised {
+        settings.set_nat_1to1_ips(
+            vec![ip.to_string()],
+            webrtc::ice_transport::ice_candidate_type::RTCIceCandidateType::Host,
+        );
+    }
+    if let Some((min, max)) = policy.ports {
+        use webrtc::ice::udp_network::{EphemeralUDP, UDPNetwork};
+        settings.set_udp_network(UDPNetwork::Ephemeral(EphemeralUDP::new(min, max)?));
+    }
     let api = APIBuilder::new()
         .with_setting_engine(settings)
         .with_media_engine(media)
@@ -81,5 +92,10 @@ pub async fn answer(pc: &Peer, sdp: String) -> Result<String> {
     let mut done = pc.gathering_complete_promise().await;
     pc.set_local_description(reply).await?;
     done.recv().await;
-    Ok(pc.local_description().await.context("missing answer")?.sdp)
+    let answer = pc.local_description().await.context("missing answer")?.sdp;
+    ensure!(
+        answer.lines().any(|l| l.starts_with("a=candidate:")),
+        "no ICE candidate"
+    );
+    Ok(answer)
 }

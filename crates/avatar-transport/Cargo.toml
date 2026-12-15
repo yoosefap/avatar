@@ -6,6 +6,7 @@ publish.workspace = true
 repository.workspace = true
 
 [dependencies]
+avatar-network.workspace = true
 anyhow.workspace = true
 webrtc.workspace = true
 

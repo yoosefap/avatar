@@ -9,6 +9,7 @@ publish = false
 repository = "https://github.com/yoosefap/avatar"
 
 [workspace.dependencies]
+avatar-network = { path = "crates/avatar-network" }
 avatar-core = { path = "crates/avatar-core" }
 avatar-room = { path = "crates/avatar-room" }
 avatar-transport = { path = "crates/avatar-transport" }

@@ -9,7 +9,7 @@ async fn main() -> anyhow::Result<()> {
     let app = Router::new().route("/", get(|| async { "probe" })).route(
         "/offer",
         post(|offer: String| async move {
-            let pc = transport::open().await.unwrap();
+            let pc = transport::open(Default::default()).await.unwrap();
             let out = transport::tracks();
             for t in &out {
                 pc.add_track(t.clone()).await.unwrap();

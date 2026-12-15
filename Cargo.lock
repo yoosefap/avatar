@@ -132,6 +132,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "avatar-network"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "base64",
+ "ring",
+ "serde_json",
+ "tokio",
+ "turn",
+ "webrtc-ice",
+ "webrtc-util",
+]
+
+[[package]]
 name = "avatar-room"
 version = "0.2.0"
 dependencies = [
@@ -147,6 +161,7 @@ version = "0.2.0"
 dependencies = [
  "anyhow",
  "avatar-core",
+ "avatar-network",
  "avatar-signaling",
  "axum",
  "axum-server",
@@ -172,6 +187,7 @@ version = "0.2.0"
 dependencies = [
  "anyhow",
  "avatar-core",
+ "avatar-network",
  "avatar-room",
  "avatar-sfu",
  "avatar-transport",
@@ -185,6 +201,7 @@ name = "avatar-transport"
 version = "0.2.0"
 dependencies = [
  "anyhow",
+ "avatar-network",
  "axum",
  "tokio",
  "webrtc",

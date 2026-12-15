@@ -18,18 +18,20 @@ struct Create {
     #[serde(default)]
     classroom: bool,
 }
+fn authorized(app: &App, h: &axum::http::HeaderMap) -> bool {
+    app.create_key.as_ref().is_none_or(|key| {
+        h.get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "))
+            == Some(key.as_str())
+    })
+}
 async fn create(
     State(app): State<App>,
     headers: axum::http::HeaderMap,
     Json(data): Json<Create>,
 ) -> Response {
-    if let Some(key) = &app.create_key
-        && headers
-            .get(header::AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.strip_prefix("Bearer "))
-            != Some(key.as_str())
-    {
+    if !authorized(&app, &headers) {
         return (StatusCode::UNAUTHORIZED, Json(json!({"code":"key"}))).into_response();
     }
     let mut rooms = app.rooms.lock().await;
@@ -47,7 +49,10 @@ async fn create(
     rooms.insert(room, r);
     Json(reply).into_response()
 }
-async fn metrics(State(app): State<App>) -> String {
+async fn metrics(State(app): State<App>, headers: axum::http::HeaderMap) -> Response {
+    if !authorized(&app, &headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
     let rooms = app.rooms.lock().await;
     let count: usize = rooms.values().map(|r| r.members.len()).sum();
     format!(
@@ -56,7 +61,7 @@ async fn metrics(State(app): State<App>) -> String {
         app.stats.packets.load(Relaxed),
         app.stats.bytes.load(Relaxed),
         app.stats.errors.load(Relaxed)
-    )
+    ).into_response()
 }
 async fn guard(State(origins): State<Vec<String>>, req: Request, next: Next) -> Response {
     let h = req.headers();
@@ -96,11 +101,15 @@ async fn main() -> anyhow::Result<()> {
     let bind = std::env::var("RTC_BIND")
         .unwrap_or_else(|_| "127.0.0.1".into())
         .parse::<std::net::Ipv4Addr>()?;
-    anyhow::ensure!(
-        bind.is_private() || bind == std::net::Ipv4Addr::LOCALHOST,
-        "use a private IPv4 interface"
-    );
     let tls = std::env::var("RTC_ORIGIN").ok();
+    let network = avatar_network::Network::load(|name| std::env::var(name).ok(), tls.is_some())?;
+    anyhow::ensure!(
+        bind.is_private() || bind.is_loopback() || network.media.advertised.is_some(),
+        "internet binding requires RTC_PUBLIC_IP and RTC_MEDIA_IP"
+    );
+    if !bind.is_loopback() && network.has_turn() {
+        anyhow::ensure!(tls.is_some(), "TURN credentials require HTTPS");
+    }
     let key = std::env::var("RTC_CREATE_KEY").ok();
     anyhow::ensure!(bind.is_loopback() || tls.is_some(), "LAN requires HTTPS");
     let origins = if let Some(o) = &tls {
@@ -126,6 +135,7 @@ async fn main() -> anyhow::Result<()> {
         ]
     };
     let app = App {
+        network: std::sync::Arc::new(network),
         create_key: key.map(std::sync::Arc::new),
         ..Default::default()
     };

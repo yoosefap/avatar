@@ -33,6 +33,7 @@ for (let i = 0; i < 42; i++) {
     '%'
   $('wave').append(bar)
 }
+let ice = {}
 let room = location.hash.slice(1),
   classroom = false,
   ws,
@@ -241,7 +242,7 @@ function drop(target, notify = false) {
 }
 async function connect(target) {
   const up = target === 'self',
-    pc = new RTCPeerConnection(),
+    pc = new RTCPeerConnection(ice),
     request = ++serial
   const link = { pc, request, senders: {}, stream: new MediaStream() }
   links.set(target, link)
@@ -362,7 +363,12 @@ async function receive(m) {
     case 'ping':
       send({ op: 'pong' })
       break
+    case 'ice':
+      ice = m.ice
+      for (const { pc } of links.values()) pc.setConfiguration(ice)
+      break
     case 'joined':
+      ice = m.ice || {}
       uid = m.id
       $('lobby').hidden = true
       $('call').hidden = false
