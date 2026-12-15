@@ -1,2 +1,4 @@
 # Decisions
 [Media experiment](0003-webrtc-library-selection.md). Add dated records with scope, options, evidence, consequences, validation and rollback. Supersede accepted records with linked successors.
+
+[0004 · Local SFU](0004-sfu-architecture.md) · [0011 · ICE and TURN](0011-nat-traversal.md) · [0015 · Quality](0015-low-bandwidth-strategy.md)

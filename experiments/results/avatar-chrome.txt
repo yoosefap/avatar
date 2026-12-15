@@ -1,0 +1,46 @@
+Avatar · http://localhost:8513
+158.0.8127.108
+[[{"state":"connected","v":0,"a":0,"out":165,"packets":0,"concealed":0},{"state":"connected","v":7,"a":16320,"out":0,"packets":18,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":62,"packets":0,"concealed":0},{"state":"connected","v":8,"a":16800,"out":0,"packets":18,"concealed":0}]]
+verified [[{"state":"connected","v":0,"a":0,"out":165,"packets":0,"concealed":0},{"state":"connected","v":7,"a":16320,"out":0,"packets":18,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":62,"packets":0,"concealed":0},{"state":"connected","v":8,"a":16800,"out":0,"packets":18,"concealed":0}]]
+[[{"state":"connected","v":0,"a":0,"out":361,"packets":0,"concealed":0},{"state":"connected","v":54,"a":131040,"out":0,"packets":127,"concealed":9844}],[{"state":"connected","v":0,"a":0,"out":265,"packets":0,"concealed":0},{"state":"connected","v":55,"a":131520,"out":0,"packets":137,"concealed":0}]]
+verified [[{"state":"connected","v":0,"a":0,"out":361,"packets":0,"concealed":0},{"state":"connected","v":54,"a":131040,"out":0,"packets":127,"concealed":9844}],[{"state":"connected","v":0,"a":0,"out":265,"packets":0,"concealed":0},{"state":"connected","v":55,"a":131520,"out":0,"packets":137,"concealed":0}]]
+ICE restart OK
+[[{"state":"connected","v":0,"a":0,"out":693,"packets":0,"concealed":0},{"state":"connected","v":128,"a":373920,"out":0,"packets":381,"concealed":9844}],[{"state":"connected","v":0,"a":0,"out":698,"packets":0,"concealed":0},{"state":"connected","v":110,"a":374400,"out":0,"packets":391,"concealed":0}]]
+verified [[{"state":"connected","v":0,"a":0,"out":759,"packets":0,"concealed":0},{"state":"connected","v":138,"a":428160,"out":0,"packets":437,"concealed":9844}],[{"state":"connected","v":0,"a":0,"out":791,"packets":0,"concealed":0},{"state":"connected","v":119,"a":428640,"out":0,"packets":447,"concealed":0}]]
+rate limits and audio priority OK
+[[{"state":"connected","v":0,"a":0,"out":876,"packets":0,"concealed":0},{"state":"connected","v":168,"a":500160,"out":0,"packets":512,"concealed":9844},{"state":"connected","v":4,"a":11520,"out":0,"packets":14,"concealed":1440}],[{"state":"connected","v":0,"a":0,"out":913,"packets":0,"concealed":0},{"state":"connected","v":150,"a":503040,"out":0,"packets":524,"concealed":0},{"state":"connected","v":5,"a":13920,"out":0,"packets":16,"concealed":1440}],[{"state":"connected","v":0,"a":0,"out":77,"packets":0,"concealed":0},{"state":"connected","v":8,"a":20160,"out":0,"packets":21,"concealed":0},{"state":"connected","v":5,"a":12960,"out":0,"packets":14,"concealed":0}]]
+verified [[{"state":"connected","v":0,"a":0,"out":876,"packets":0,"concealed":0},{"state":"connected","v":168,"a":500160,"out":0,"packets":512,"concealed":9844},{"state":"connected","v":4,"a":11520,"out":0,"packets":14,"concealed":1440}],[{"state":"connected","v":0,"a":0,"out":913,"packets":0,"concealed":0},{"state":"connected","v":150,"a":503040,"out":0,"packets":524,"concealed":0},{"state":"connected","v":5,"a":13920,"out":0,"packets":16,"concealed":1440}],[{"state":"connected","v":0,"a":0,"out":77,"packets":0,"concealed":0},{"state":"connected","v":8,"a":20160,"out":0,"packets":21,"concealed":0},{"state":"connected","v":5,"a":12960,"out":0,"packets":14,"concealed":0}]]
+rtc_rooms 1
+rtc_members 3
+rtc_ingress_packets_total 1871
+rtc_ingress_payload_bytes_total 522568
+rtc_write_errors_total 0
+
+[[{"state":"connected","v":0,"a":0,"out":1113,"packets":0,"concealed":0},{"state":"connected","v":65,"a":157440,"out":0,"packets":165,"concealed":1440},{"state":"connected","v":8,"a":19680,"out":0,"packets":21,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":1151,"packets":0,"concealed":0},{"state":"connected","v":209,"a":646560,"out":0,"packets":674,"concealed":0},{"state":"connected","v":65,"a":157440,"out":0,"packets":165,"concealed":1440}],[{"state":"connected","v":0,"a":0,"out":312,"packets":0,"concealed":0},{"state":"connected","v":68,"a":163680,"out":0,"packets":171,"concealed":0},{"state":"connected","v":65,"a":156480,"out":0,"packets":164,"concealed":0}]]
+verified [[{"state":"connected","v":0,"a":0,"out":1113,"packets":0,"concealed":0},{"state":"connected","v":65,"a":157440,"out":0,"packets":165,"concealed":1440},{"state":"connected","v":8,"a":19680,"out":0,"packets":21,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":1151,"packets":0,"concealed":0},{"state":"connected","v":209,"a":646560,"out":0,"packets":674,"concealed":0},{"state":"connected","v":65,"a":157440,"out":0,"packets":165,"concealed":1440}],[{"state":"connected","v":0,"a":0,"out":312,"packets":0,"concealed":0},{"state":"connected","v":68,"a":163680,"out":0,"packets":171,"concealed":0},{"state":"connected","v":65,"a":156480,"out":0,"packets":164,"concealed":0}]]
+[[{"state":"connected","v":0,"a":0,"out":1159,"packets":0,"concealed":0},{"state":"connected","v":77,"a":186240,"out":0,"packets":196,"concealed":1440}],[{"state":"connected","v":0,"a":0,"out":359,"packets":0,"concealed":0},{"state":"connected","v":80,"a":192480,"out":0,"packets":201,"concealed":0}]]
+verified [[{"state":"connected","v":0,"a":0,"out":1159,"packets":0,"concealed":0},{"state":"connected","v":77,"a":186240,"out":0,"packets":196,"concealed":1440}],[{"state":"connected","v":0,"a":0,"out":359,"packets":0,"concealed":0},{"state":"connected","v":80,"a":192480,"out":0,"packets":201,"concealed":0}]]
+[[{"state":"connected","v":0,"a":0,"out":1323,"packets":0,"concealed":0},{"state":"connected","v":14,"a":33600,"out":0,"packets":36,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":79,"packets":0,"concealed":0},{"state":"connected","v":11,"a":27360,"out":0,"packets":29,"concealed":0}]]
+verified [[{"state":"connected","v":0,"a":0,"out":1323,"packets":0,"concealed":0},{"state":"connected","v":14,"a":33600,"out":0,"packets":36,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":79,"packets":0,"concealed":0},{"state":"connected","v":11,"a":27360,"out":0,"packets":29,"concealed":0}]]
+reconnection OK
+cleanup OK
+[[{"state":"connected","v":0,"a":0,"out":326,"packets":0,"concealed":0},{"state":"connected","v":0,"a":20640,"out":0,"packets":25,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":25,"packets":0,"concealed":0},{"state":"connected","v":35,"a":76800,"out":0,"packets":89,"concealed":0}]]
+verified [[{"state":"connected","v":0,"a":0,"out":374,"packets":0,"concealed":0},{"state":"connected","v":9,"a":48960,"out":0,"packets":55,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":119,"packets":0,"concealed":0},{"state":"connected","v":47,"a":104640,"out":0,"packets":118,"concealed":0}]]
+blocked {
+  state: 'connected',
+  v: 10,
+  a: 129600,
+  out: 0,
+  packets: 57,
+  concealed: 75008
+} {
+  state: 'connected',
+  v: 10,
+  a: 178560,
+  out: 0,
+  packets: 57,
+  concealed: 123968
+}
+classroom gate OK
+screen OK
+end OK

@@ -1,8 +1,14 @@
 # آواتار | Avatar
 
-موتور آزمایشی تماس تصویری و کلاس آنلاین با Rust. رابط فارسی و انگلیسی داخل فایل اجرایی قرار دارد. برای اجرا به Node، پایگاه داده یا سرویس تماس بیرونی نیاز ندارید.
+موتور آزمایشی تماس تصویری و کلاس آنلاین با Rust. رابط فارسی و انگلیسی داخل فایل اجرایی قرار دارد. اجرای محلی به Node، پایگاه داده یا سرویس تماس بیرونی نیاز ندارد.
+
+## تماس اینترنتی بین دستگاه‌ها
+
+نسخهٔ ۰٫۲ از HTTPS، آدرس عمومی رسانه، بازهٔ UDP، اتصال از طریق TURN و بازیابی ICE پشتیبانی می‌کند. مسیر TURN/UDP و افت بسته با دو مرورگر آزمایشی روی یک دستگاه تأیید شده‌اند. آزمایش اینترنت واقعی بین دو دستگاه باقی مانده است. برای استقرار محدود به [راهنمای اینترنت و TURN](docs/deployment/internet.md) و [نتایج آزمون](docs/testing/network.md) مراجعه کنید. در نوار جلسه می‌توانید کیفیت خودکار، مصرف کم یا اولویت با صدا را انتخاب کنید.
 
 ## شروع سریع روی ویندوز
+
+اگر کد را از GitHub گرفته‌اید با دستور ساخت پایین صفحه فایل اجرایی را در target/release بسازید. پوشهٔ dist فقط به‌صورت محلی ایجاد شده است.
 
 ۱. فایل `dist/avatar-0.2.0-windows-x64/avatar-server.exe` را اجرا کنید. پنجرهٔ آن را باز نگه دارید. اگر سرور از قبل روشن است، مستقیم به گام بعد بروید.
 
@@ -32,7 +38,9 @@ cargo doc --workspace --no-deps --locked
 cargo build --locked
 cargo build --release --locked
 npm ci --ignore-scripts
-New-Item .lab -ItemType Directory -Force
+node --test tests/quality.mjs
+cargo build --locked --example relay
+node tests/turn.mjs --release
 node scripts/run-test.mjs --release
 $env:BROWSER='msedge'
 node scripts/run-test.mjs --release

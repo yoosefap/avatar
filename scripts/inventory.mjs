@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import {execFileSync} from 'node:child_process'
 const metadata=JSON.parse(execFileSync('cargo',['metadata','--locked','--format-version','1'],{maxBuffer:10e6}))
-const usage={webrtc:'ICE, DTLS-SRTP, RTP and RTCP',axum:'HTTP and signaling','axum-server':'HTTPS',anyhow:'Error propagation',serde:'Input types',serde_json:'Wire format',uuid:'Random identifiers',tokio:'Async runtime'}
+const usage={ring:'TURN REST HMAC',base64:'TURN credential encoding','webrtc-ice':'ICE URL validation',turn:'TURN fixture and transport dependency',webrtc:'ICE, DTLS-SRTP, RTP and RTCP',axum:'HTTP and signaling','axum-server':'HTTPS',anyhow:'Error propagation',serde:'Input types',serde_json:'Wire format',uuid:'Random identifiers',tokio:'Async runtime'}
 const rows=metadata.packages.filter(p=>p.source).map(p=>[p.name,p.version,p.source,p.license||'Review',usage[p.name]||'Transitive or build dependency'])
 for(const [path,p] of Object.entries(JSON.parse(fs.readFileSync('package-lock.json')).packages))if(path)rows.push([path.split('/').pop(),p.version,p.resolved,p.license||'Review','Development tooling'])
 fs.writeFileSync('THIRD_PARTY_NOTICES.md',[

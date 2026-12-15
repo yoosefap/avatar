@@ -20,7 +20,7 @@ axum | 0.8.9 | registry+https://github.com/rust-lang/crates.io-index | MIT | HTT
 axum-core | 0.5.6 | registry+https://github.com/rust-lang/crates.io-index | MIT | Transitive or build dependency
 axum-server | 0.9.2 | registry+https://github.com/rust-lang/crates.io-index | MIT | HTTPS
 base16ct | 0.2.0 | registry+https://github.com/rust-lang/crates.io-index | Apache-2.0 OR MIT | Transitive or build dependency
-base64 | 0.22.1 | registry+https://github.com/rust-lang/crates.io-index | MIT OR Apache-2.0 | Transitive or build dependency
+base64 | 0.22.1 | registry+https://github.com/rust-lang/crates.io-index | MIT OR Apache-2.0 | TURN credential encoding
 base64ct | 1.8.3 | registry+https://github.com/rust-lang/crates.io-index | Apache-2.0 OR MIT | Transitive or build dependency
 bincode | 1.3.3 | registry+https://github.com/rust-lang/crates.io-index | MIT | Transitive or build dependency
 bitflags | 1.3.2 | registry+https://github.com/rust-lang/crates.io-index | MIT/Apache-2.0 | Transitive or build dependency
@@ -158,7 +158,7 @@ regex | 1.13.2 | registry+https://github.com/rust-lang/crates.io-index | MIT OR 
 regex-automata | 0.4.19 | registry+https://github.com/rust-lang/crates.io-index | MIT OR Apache-2.0 | Transitive or build dependency
 regex-syntax | 0.8.12 | registry+https://github.com/rust-lang/crates.io-index | MIT OR Apache-2.0 | Transitive or build dependency
 rfc6979 | 0.4.0 | registry+https://github.com/rust-lang/crates.io-index | Apache-2.0 OR MIT | Transitive or build dependency
-ring | 0.17.14 | registry+https://github.com/rust-lang/crates.io-index | Apache-2.0 AND ISC | Transitive or build dependency
+ring | 0.17.14 | registry+https://github.com/rust-lang/crates.io-index | Apache-2.0 AND ISC | TURN REST HMAC
 rtcp | 0.14.0 | registry+https://github.com/rust-lang/crates.io-index | MIT OR Apache-2.0 | Transitive or build dependency
 rtp | 0.14.0 | registry+https://github.com/rust-lang/crates.io-index | MIT OR Apache-2.0 | Transitive or build dependency
 rustc_version | 0.4.1 | registry+https://github.com/rust-lang/crates.io-index | MIT OR Apache-2.0 | Transitive or build dependency
@@ -217,7 +217,7 @@ tower-service | 0.3.3 | registry+https://github.com/rust-lang/crates.io-index | 
 tracing | 0.1.45 | registry+https://github.com/rust-lang/crates.io-index | MIT | Transitive or build dependency
 tracing-core | 0.1.37 | registry+https://github.com/rust-lang/crates.io-index | MIT | Transitive or build dependency
 tungstenite | 0.29.0 | registry+https://github.com/rust-lang/crates.io-index | MIT OR Apache-2.0 | Transitive or build dependency
-turn | 0.11.0 | registry+https://github.com/rust-lang/crates.io-index | MIT OR Apache-2.0 | Transitive or build dependency
+turn | 0.11.0 | registry+https://github.com/rust-lang/crates.io-index | MIT OR Apache-2.0 | TURN fixture and transport dependency
 typenum | 1.20.1 | registry+https://github.com/rust-lang/crates.io-index | MIT OR Apache-2.0 | Transitive or build dependency
 unicase | 2.10.0 | registry+https://github.com/rust-lang/crates.io-index | MIT OR Apache-2.0 | Transitive or build dependency
 unicode-ident | 1.0.27 | registry+https://github.com/rust-lang/crates.io-index | (MIT OR Apache-2.0) AND Unicode-3.0 | Transitive or build dependency
@@ -237,7 +237,7 @@ wasm-bindgen-macro-support | 0.2.130 | registry+https://github.com/rust-lang/cra
 wasm-bindgen-shared | 0.2.130 | registry+https://github.com/rust-lang/crates.io-index | MIT OR Apache-2.0 | Transitive or build dependency
 webrtc | 0.14.0 | registry+https://github.com/rust-lang/crates.io-index | MIT OR Apache-2.0 | ICE, DTLS-SRTP, RTP and RTCP
 webrtc-data | 0.12.0 | registry+https://github.com/rust-lang/crates.io-index | MIT OR Apache-2.0 | Transitive or build dependency
-webrtc-ice | 0.14.0 | registry+https://github.com/rust-lang/crates.io-index | MIT OR Apache-2.0 | Transitive or build dependency
+webrtc-ice | 0.14.0 | registry+https://github.com/rust-lang/crates.io-index | MIT OR Apache-2.0 | ICE URL validation
 webrtc-mdns | 0.10.0 | registry+https://github.com/rust-lang/crates.io-index | MIT OR Apache-2.0 | Transitive or build dependency
 webrtc-media | 0.11.0 | registry+https://github.com/rust-lang/crates.io-index | MIT OR Apache-2.0 | Transitive or build dependency
 webrtc-sctp | 0.13.0 | registry+https://github.com/rust-lang/crates.io-index | MIT OR Apache-2.0 | Transitive or build dependency

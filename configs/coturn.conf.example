@@ -1,0 +1,22 @@
+# Controlled trial on a separate IPv4 relay. Replace names and paths.
+# Provision static-auth-secret separately in a protected server configuration.
+# It must equal RTC_TURN_SECRET. Never start a relay with missing credentials.
+realm=turn.example.org
+use-auth-secret
+fingerprint
+listening-ip=203.0.113.9
+relay-ip=203.0.113.9
+listening-port=3478
+tls-listening-port=5349
+cert=/etc/avatar/turn-chain.pem
+pkey=/etc/avatar/turn-key.pem
+min-port=52000
+max-port=52511
+user-quota=24
+total-quota=256
+max-bps=3000000
+no-cli
+no-multicast-peers
+# Restrict relay egress independently at the firewall to the SFU UDP range.
+denied-peer-ip=0.0.0.0-255.255.255.255
+allowed-peer-ip=203.0.113.8

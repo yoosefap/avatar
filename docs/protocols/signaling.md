@@ -7,7 +7,7 @@ sequenceDiagram
  participant R as Rust
  B->>R: WS /ws/v1/signaling
  B->>R: {v:1,room,name,owner?}
- R->>B: joined(id,v), state(members,locked,classroom)
+ R->>B: joined(id,v,ice), state(members,locked,classroom)
  B->>R: offer(request,target=self,video=true,sdp)
  R->>B: answer(request,target,sdp)
  B->>R: ICE checks using server candidates
@@ -17,8 +17,8 @@ sequenceDiagram
  R->>B: subscribed media
 ```
 
-Offers must order audio before optional video. Only sendonly for self and recvonly for others. ICE-lite responds to browser checks. Server removes remote candidate lines and gathers host candidates before answering. No trickle, ICE restart or relay. A reachable private IPv4 interface is typically needed even when serving localhost.
+Offers must order audio before optional video. Only sendonly for self and recvonly for others. ICE-lite responds to browser checks. Server removes remote candidate lines and gathers host candidates before answering. No trickle. The joined frame includes browser RTCConfiguration in ice. An ice event refreshes TURN credentials every 30 minutes. Do not persist these values. The client uses restart(target,request,sdp) to renegotiate ICE with unchanged media direction and slots after four seconds disconnected or immediate failure. The server replies with answer. The browser allows 12 seconds before reconnecting. The video(target,on) operation switches an existing downstream video binding without changing the audio route. The server echoes the operation when applied. The sender and membership policy cannot be changed through this command. A reachable private IPv4 interface is typically needed even when serving localhost.
 
 [Client schema](client.schema.json). First text frame within eight seconds. Other messages use op. Bool setters hand and share update the sender, lock controls future guests, permit changes target forwarding. Only hosts can lock, permit, kick or end. Chat text is limited to 2000 UTF-8 bytes and delivered with from and name. State replaces the full roster. Drop before changing a subscription. One pending offer per target, request echoes on answer. No replay log or event IDs. Setters can repeat, creating rooms and posting chat have no deduplication. No delivery guarantees across reconnects. Unsupported versions close. Codes include invalid, denied, locked, full, expired, name, negotiation. A removed event ends the session. Reconnect creates a new participant and loses previous grants. The browser retries three times with increasing delay per outage.
 
-Limits are 64 KiB per frame/message, SDP below 48000 bytes, 40 messages per second per connection, 64 queued events per member, 64 WebSockets, 32 rooms, eight participants per room. Ping every 10 seconds, pong or other traffic needed within 45 seconds. Health, ready and version are lightweight HTTP endpoints. Metrics expose room and member counts, permitted ingress RTP payload bytes, packets and write errors. Readiness does not probe UDP.
+Limits are 64 KiB per frame/message, SDP below 48000 bytes, 40 messages per second per connection, 64 queued events per member, 64 WebSockets, 32 rooms, eight participants per room. Ping every 10 seconds, pong or other traffic needed within 45 seconds. Health, ready and version are lightweight HTTP endpoints. Metrics require the creation bearer key when configured. Metrics expose room and member counts, permitted ingress RTP payload bytes, packets and write errors. Readiness does not probe UDP.

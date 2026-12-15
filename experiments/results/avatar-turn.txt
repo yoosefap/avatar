@@ -1,0 +1,56 @@
+Avatar · http://localhost:8095
+ready
+relay [
+  {
+    paths: 2,
+    audio: 33,
+    video: 12,
+    loss: 0,
+    states: [ 'connected', 'connected' ],
+    quality: 'Normal · TURN · 2 ms · 0.0% loss'
+  },
+  {
+    paths: 2,
+    audio: 34,
+    video: 13,
+    loss: 0,
+    states: [ 'connected', 'connected' ],
+    quality: ''
+  }
+] { total: 203, routes: 8 }
+impaired [
+  {
+    paths: 2,
+    audio: 628,
+    video: 92,
+    loss: 106,
+    states: [ 'connected', 'connected' ],
+    quality: 'Audio first · TURN · 2 ms · 15.8% loss'
+  },
+  {
+    paths: 2,
+    audio: 633,
+    video: 105,
+    loss: 101,
+    states: [ 'connected', 'connected' ],
+    quality: 'Audio first · TURN · 1 ms · 13.0% loss'
+  }
+] { dropped: 314, total: 2406 }
+restored [
+  {
+    paths: 2,
+    audio: 2080,
+    video: 511,
+    loss: 106,
+    states: [ 'connected', 'connected' ],
+    quality: 'Normal · TURN · 2 ms · 0.0% loss'
+  },
+  {
+    paths: 2,
+    audio: 2084,
+    video: 511,
+    loss: 101,
+    states: [ 'connected', 'connected' ],
+    quality: 'Normal · TURN · 3 ms · 0.0% loss'
+  }
+]

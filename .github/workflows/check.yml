@@ -15,7 +15,9 @@ jobs:
       - run: ./tests/tls.ps1
       - run: cargo build --release --locked
       - run: npm ci --ignore-scripts
-      - run: New-Item .lab -ItemType Directory -Force
+      - run: node --test tests/quality.mjs
+      - run: cargo build --locked --example relay
+      - run: node tests/turn.mjs --release
       - run: node scripts/run-test.mjs --release
   dependencies:
     runs-on: ubuntu-latest
