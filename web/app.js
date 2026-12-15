@@ -1,0 +1,552 @@
+const $ = (id) => document.getElementById(id)
+const english = localStorage.lang === 'en'
+const t = (fa, en) => (english ? en : fa)
+if (english) {
+  document.documentElement.lang = 'en'
+  document.documentElement.dir = 'ltr'
+  document
+    .querySelectorAll('[data-en]')
+    .forEach((el) => (el.textContent = el.dataset.en))
+  $('lang').textContent = 'فا'
+}
+document.body.classList.toggle('dark', localStorage.theme === 'dark')
+$('theme').onclick = () =>
+  (localStorage.theme = document.body.classList.toggle('dark')
+    ? 'dark'
+    : 'light')
+$('lang').onclick = () => {
+  localStorage.lang = english ? 'fa' : 'en'
+  location.reload()
+}
+const note = (text) => ($('status').textContent = text)
+const el = (tag, text = '') => {
+  const e = document.createElement(tag)
+  e.textContent = text
+  return e
+}
+for (let i = 0; i < 42; i++) {
+  const bar = el('i')
+  bar.style.height =
+    4 +
+    Math.pow(Math.sin((Math.PI * i) / 42), 1.5) *
+      (12 + 76 * Math.abs(Math.sin(i * 0.32) * Math.cos(i * 0.17))) +
+    '%'
+  $('wave').append(bar)
+}
+let room = location.hash.slice(1),
+  classroom = false,
+  ws,
+  uid,
+  state,
+  serial = 0,
+  display,
+  stopped = false,
+  focus = '',
+  retry = 0
+let owner = sessionStorage.getItem('host-' + room) || ''
+const local = new MediaStream(),
+  links = new Map(),
+  audioOnly = new Set(),
+  tiles = new Map()
+const kinds = ['audio', 'video']
+const buttons = (k) => $(k === 'audio' ? 'mic' : 'camera')
+const track = (k) =>
+  local.getTracks().find((x) => x.kind === k && x.readyState === 'live')
+const mine = () => state?.members[uid]
+const send = (data) => {
+  if (ws?.readyState === 1) ws.send(JSON.stringify(data))
+}
+const pressed = (id, b) => $(id).setAttribute('aria-pressed', String(b))
+const issue = () =>
+  note(t('دسترسی دستگاه را بررسی کنید', 'Check device access'))
+function mode(on) {
+  classroom = on
+  pressed('classroom', on)
+  pressed('meeting', !on)
+  $('hint').textContent = room
+    ? t('با لینک دعوت وارد می‌شوید.', 'Joining by invitation.')
+    : on
+      ? t(
+          'ارسال صدا و تصویر با اجازهٔ مدرس است.',
+          'Only the teacher can grant publishing access.',
+        )
+      : t(
+          'همه می‌توانند صدا و تصویر بفرستند.',
+          'Everyone can share audio and video.',
+        )
+}
+$('mode').hidden = !!room
+$('auth').hidden = !!room || location.protocol !== 'https:'
+$('classroom').onclick = () => mode(true)
+$('meeting').onclick = () => mode(false)
+mode(false)
+$('enter').textContent = room
+  ? t('ورود به اتاق', 'Join room')
+  : t('ساخت اتاق', 'Create room')
+$('name').value = sessionStorage.displayName || ''
+function controls() {
+  for (const k of kinds) {
+    const enabled = track(k)?.enabled
+    $(k).textContent =
+      k === 'audio'
+        ? t(enabled ? 'قطع صدا' : 'وصل صدا', enabled ? 'Mute' : 'Unmute')
+        : t(
+            enabled ? 'قطع تصویر' : 'وصل تصویر',
+            enabled ? 'Camera off' : 'Camera on',
+          )
+    $(k).disabled = !!uid && (!mine()?.allowed || (k === 'video' && !!display))
+  }
+  $('share').textContent = display
+    ? t('توقف اشتراک', 'Stop sharing')
+    : t('اشتراک صفحه', 'Share screen')
+  $('share').hidden = !uid || !navigator.mediaDevices?.getDisplayMedia
+  $('share').disabled = !mine()?.allowed
+  for (const id of ['leave', 'hand']) $(id).hidden = !uid
+  $('bar').hidden = !uid && !local.getTracks().length
+  const v = $('preview')
+  v.srcObject = local
+  v.hidden = !track('video')?.enabled
+  const tile = tiles.get(uid)
+  if (tile) {
+    tile.video.srcObject = display ? new MediaStream([display]) : local
+    tile.video.hidden = !display && !track('video')?.enabled
+  }
+}
+async function updateDevices() {
+  const devices = await navigator.mediaDevices.enumerateDevices()
+  for (const k of kinds) {
+    const s = buttons(k)
+    s.replaceChildren()
+    for (const d of devices.filter((d) => d.kind === k + 'input'))
+      s.add(new Option(d.label || k, d.deviceId))
+    s.hidden = !s.length || (!!uid && !mine()?.allowed)
+    s.value = track(k)?.getSettings().deviceId || ''
+    s.onchange = () => capture(k, s.value).catch(issue)
+  }
+}
+async function capture(k, id) {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    [k]: {
+      ...(k === 'video'
+        ? {
+            width: { ideal: 640 },
+            height: { ideal: 360 },
+            frameRate: { ideal: 24 },
+          }
+        : {}),
+      ...(id ? { deviceId: { exact: id } } : {}),
+    },
+  })
+  const fresh = stream.getTracks()[0]
+  if (stopped || (uid && !mine()?.allowed)) {
+    fresh.stop()
+    return
+  }
+  const old = local.getTracks().find((x) => x.kind === k)
+  if (old) {
+    local.removeTrack(old)
+    old.stop()
+  }
+  local.addTrack(fresh)
+  fresh.onended = controls
+  if (k !== 'video' || !display)
+    await links.get('self')?.senders[k]?.replaceTrack(fresh)
+  controls()
+  await updateDevices()
+}
+async function prepare() {
+  if (!navigator.mediaDevices) {
+    issue()
+    return
+  }
+  const results = await Promise.allSettled(
+    kinds.filter((k) => !track(k)).map((k) => capture(k)),
+  )
+  if (results.some((r) => r.status === 'rejected')) issue()
+  $('check').hidden = !!track('video')
+}
+$('check').onclick = prepare
+for (const k of kinds)
+  $(k).onclick = async () => {
+    const tr = track(k)
+    if (tr) {
+      tr.enabled = !tr.enabled
+      controls()
+    } else await capture(k).catch(issue)
+  }
+async function stopShare() {
+  display?.stop()
+  display = null
+  await links.get('self')?.senders.video.replaceTrack(track('video') || null)
+  send({ op: 'share', on: false })
+  controls()
+}
+$('share').onclick = async () => {
+  if (display) return stopShare()
+  try {
+    display = (
+      await navigator.mediaDevices.getDisplayMedia({ video: true })
+    ).getVideoTracks()[0]
+    if (!mine()?.allowed || stopped) {
+      display.stop()
+      display = null
+      return
+    }
+    display.onended = stopShare
+    await links.get('self').senders.video.replaceTrack(display)
+    send({ op: 'share', on: true })
+    controls()
+  } catch {
+    await stopShare()
+    issue()
+  }
+}
+function tileFor(id) {
+  if (tiles.has(id)) return tiles.get(id)
+  const box = el('div'),
+    label = el('b'),
+    video = el('video'),
+    letter = el('span')
+  box.className = 'tile'
+  box.tabIndex = 0
+  box.setAttribute('role', 'button')
+  video.autoplay = true
+  video.playsInline = true
+  video.muted = id === uid
+  video.hidden = true
+  box.append(letter, video, label)
+  $('grid').append(box)
+  box.onclick = () => {
+    focus = focus === id ? '' : id
+    layout()
+  }
+  box.onkeydown = (e) => {
+    if (e.key === 'Enter') box.click()
+  }
+  const tile = { box, label, video, letter }
+  tiles.set(id, tile)
+  return tile
+}
+function layout() {
+  for (const [id, tile] of tiles)
+    tile.box.classList.toggle('focus', id === focus)
+  if (tiles.has(focus)) $('grid').prepend(tiles.get(focus).box)
+}
+function drop(target, notify = false) {
+  const l = links.get(target)
+  if (!l) return
+  links.delete(target)
+  l.pc.close()
+  if (notify && l.sent) send({ op: 'drop', target })
+}
+async function connect(target) {
+  const up = target === 'self',
+    pc = new RTCPeerConnection(),
+    request = ++serial
+  const link = { pc, request, senders: {}, stream: new MediaStream() }
+  links.set(target, link)
+  const video = up || !audioOnly.has(target)
+  for (const k of video ? kinds : ['audio']) {
+    const tr = pc.addTransceiver(k, { direction: up ? 'sendonly' : 'recvonly' })
+    link.senders[k] = tr.sender
+  }
+  if (up)
+    for (const k of kinds)
+      await link.senders[k].replaceTrack(
+        k === 'video' && display ? display : track(k) || null,
+      )
+  pc.ontrack = ({ track: remote }) => {
+    if (links.get(target) !== link) return
+    const v = tileFor(target).video
+    link.stream.addTrack(remote)
+    if (v.srcObject !== link.stream) v.srcObject = link.stream
+    v.hidden = !video
+    v.play().catch((e) => {
+      if (e.name !== 'NotAllowedError') return
+      $('listen').hidden = false
+    })
+  }
+  pc.onconnectionstatechange = () => {
+    if (links.get(target) !== link) return
+    if (pc.connectionState === 'failed') ws.close()
+    if (up && pc.connectionState === 'connected') {
+      retry = 0
+      note(t('متصل', 'Connected'))
+    }
+  }
+  await pc.setLocalDescription(await pc.createOffer())
+  if (links.get(target) !== link) return
+  link.sent = true
+  send({ op: 'offer', request, target, sdp: pc.localDescription.sdp, video })
+}
+$('listen').onclick = () => {
+  $('listen').hidden = true
+  for (const { video } of tiles.values())
+    if (video.srcObject)
+      video.play().catch(() => {
+        $('listen').hidden = false
+      })
+}
+function render() {
+  const me = mine()
+  if (!me) return
+  $('roomTitle').textContent = state.classroom
+    ? t('کلاس درس', 'Classroom')
+    : t('جلسه', 'Meeting')
+  $('lock').hidden = $('end').hidden = !me.host
+  $('lock').textContent = state.locked
+    ? t('باز کردن', 'Unlock')
+    : t('قفل اتاق', 'Lock room')
+  pressed('hand', me.hand)
+  $('hand').textContent = me.hand
+    ? t('پایین آوردن دست', 'Lower hand')
+    : t('بالا بردن دست', 'Raise hand')
+  $('members').replaceChildren()
+  $('total').textContent = Object.keys(state.members).length
+  for (const [id, tile] of tiles)
+    if (!state.members[id]) {
+      drop(id)
+      tile.box.remove()
+      tiles.delete(id)
+      audioOnly.delete(id)
+    }
+  for (const [id, m] of Object.entries(state.members)) {
+    const tile = tileFor(id),
+      row = el('div')
+    row.className = 'row'
+    const label =
+      (m.hand ? '✋ ' : m.sharing ? '▣ ' : '') +
+      m.name +
+      (m.host ? t(' · میزبان', ' · Host') : '')
+    tile.letter.textContent = Array.from(m.name)[0]
+    tile.label.textContent = label
+    row.append(el('span', label))
+    const action = (title, fn) => {
+      const b = el('button', title)
+      b.onclick = fn
+      row.append(b)
+    }
+    if (id !== uid) {
+      if (!links.has(id)) connect(id).catch(issue)
+      tile.video.hidden = !m.allowed || audioOnly.has(id)
+      action(
+        audioOnly.has(id) ? t('تصویر', 'Video') : t('فقط صدا', 'Audio only'),
+        () => {
+          if (!audioOnly.delete(id)) audioOnly.add(id)
+          drop(id, true)
+          tile.video.srcObject = null
+          render()
+        },
+      )
+      if (me.host && !m.host) {
+        action(m.allowed ? t('قطع', 'Block') : t('اجازه', 'Allow'), () =>
+          send({ op: 'permit', target: id, on: !m.allowed }),
+        )
+        action(t('اخراج', 'Remove'), () => send({ op: 'kick', target: id }))
+      }
+    }
+    $('members').append(row)
+  }
+  layout()
+  controls()
+}
+const errors = {
+  locked: t('اتاق قفل است', 'Room locked'),
+  expired: t('دعوت معتبر نیست', 'Invite expired'),
+  full: t('اتاق پر است', 'Room full'),
+  denied: t('اجازه ندارید', 'Access denied'),
+  negotiation: t('خطای اتصال رسانه', 'Media negotiation failed'),
+}
+async function receive(m) {
+  switch (m.op) {
+    case 'ping':
+      send({ op: 'pong' })
+      break
+    case 'joined':
+      uid = m.id
+      $('lobby').hidden = true
+      $('call').hidden = false
+      $('lang').hidden = true
+      $('bar').prepend(document.querySelector('.devices'))
+      tileFor(uid)
+      await connect('self')
+      break
+    case 'state': {
+      const old = mine()
+      state = m
+      if (!mine()?.allowed) {
+        for (const k of kinds) buttons(k).hidden = true
+        if (display) await stopShare()
+        for (const tr of local.getTracks()) {
+          tr.stop()
+          local.removeTrack(tr)
+        }
+        if (!old || old.allowed)
+          note(t('برای صحبت دست بلند کنید', 'Raise your hand to speak'))
+      } else if (!old?.allowed && old) {
+        note(t('اکنون می‌توانید میکروفون را وصل کنید', 'You may now unmute'))
+      }
+      if (!tiles.has(focus)) focus = ''
+      if (!focus)
+        focus = Object.keys(m.members).find((k) => m.members[k].sharing) || ''
+      render()
+      break
+    }
+    case 'answer': {
+      const link = links.get(m.target)
+      if (link?.request === m.request)
+        await link.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp })
+      break
+    }
+    case 'chat': {
+      const log = $('messages')
+      const p = el('p', m.text)
+      p.dir = 'auto'
+      log.append(el('b', m.name), p)
+      log.scrollTop = log.scrollHeight
+      while (log.childElementCount > 200) log.firstChild.remove()
+      break
+    }
+    case 'removed':
+      finish(t('حضور شما پایان یافت', 'Session ended'))
+      break
+    case 'error':
+      note(errors[m.code] || t('درخواست رد شد', 'Request refused'))
+      if (!uid) finish($('status').textContent)
+      break
+  }
+}
+function reset() {
+  for (const key of links.keys()) drop(key)
+  tiles.clear()
+  $('grid').replaceChildren()
+  state = null
+  uid = null
+  focus = ''
+}
+function finish(msg) {
+  stopped = true
+  ws?.close()
+  display?.stop()
+  for (const tr of local.getTracks()) tr.stop()
+  reset()
+  $('call').hidden = true
+  $('bar').hidden = true
+  $('lobby').hidden = false
+  $('enter').disabled = false
+  $('lang').hidden = false
+  enter.textContent = t('بازگشت به خانه', 'Back to home')
+  note(msg)
+}
+function join() {
+  note(t('در حال اتصال…', 'Connecting…'))
+  const sock = (ws = new WebSocket(
+    (location.protocol === 'https:' ? 'wss://' : 'ws://') +
+      location.host +
+      '/ws/v1/signaling',
+  ))
+  sock.onopen = () => send({ v: 1, room, owner, name: $('name').value.trim() })
+  let chain = Promise.resolve()
+  sock.onmessage = (e) => {
+    chain = chain
+      .then(() => {
+        if (sock === ws && !stopped) return receive(JSON.parse(e.data))
+      })
+      .catch(() => sock.close())
+  }
+  sock.onclose = () => {
+    if (stopped || ws !== sock) return
+    reset()
+    display?.stop()
+    display = null
+    if (retry++ >= 3) return finish(t('اتصال قطع شد', 'Disconnected'))
+    note(t('اتصال مجدد…', 'Reconnecting…'))
+    setTimeout(() => {
+      if (!stopped) join()
+    }, 1000 * retry)
+  }
+}
+$('start').onsubmit = async (e) => {
+  e.preventDefault()
+  if (stopped) {
+    location.replace('/')
+    return
+  }
+  if (!$('name').value.trim()) return
+  $('enter').disabled = true
+  sessionStorage.displayName = $('name').value.trim()
+  try {
+    if (!room) {
+      const headers = { 'Content-Type': 'application/json' }
+      if ($('key').value) headers.Authorization = 'Bearer ' + $('key').value
+      const res = await fetch('/api/v1/rooms', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ classroom }),
+      })
+      $('key').value = ''
+      if (res.status === 401) {
+        $('auth').hidden = false
+        note(t('کلید ساخت اتاق را بررسی کنید', 'Check room creation key'))
+        $('enter').disabled = false
+        return
+      }
+      if (!res.ok) throw Error()
+      ;({ room, owner } = await res.json())
+      sessionStorage.setItem('host-' + room, owner)
+      history.replaceState(null, '', '#' + room)
+    }
+    if (!local.getTracks().length) await prepare()
+    join()
+  } catch {
+    note(t('ساخت اتاق ناموفق بود', 'Room creation failed'))
+    $('enter').disabled = false
+  }
+}
+$('invite').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(location.href)
+    note(t('لینک کپی شد', 'Link copied'))
+  } catch {
+    prompt(t('لینک دعوت', 'Invitation'), location.href)
+  }
+}
+$('leave').onclick = () => {
+  send({ op: 'leave' })
+  finish('')
+  location.replace('/')
+}
+$('end').onclick = () => {
+  if (confirm(t('جلسه برای همه پایان یابد؟', 'End for everyone?')))
+    send({ op: 'end' })
+}
+$('hand').onclick = () => send({ op: 'hand', on: !mine()?.hand })
+$('lock').onclick = () => send({ op: 'lock', on: !state.locked })
+$('chat').onsubmit = (e) => {
+  e.preventDefault()
+  send({ op: 'chat', text: $('text').value })
+  $('text').value = ''
+}
+setInterval(async () => {
+  let rtt,
+    peak = 0.04,
+    active
+  for (const [id, { pc }] of links) {
+    for (const s of (await pc.getStats()).values()) {
+      if (
+        s.type === 'candidate-pair' &&
+        s.nominated &&
+        s.currentRoundTripTime != null
+      )
+        rtt = Math.max(rtt || 0, s.currentRoundTripTime)
+      if (s.type === 'inbound-rtp' && s.audioLevel > peak) {
+        peak = s.audioLevel
+        active = id
+      }
+    }
+  }
+  for (const [id, tile] of tiles)
+    tile.box.classList.toggle('speaking', id === active)
+  $('quality').textContent =
+    rtt == null ? '' : 'RTT ' + Math.round(rtt * 1000) + ' ms'
+}, 2000)

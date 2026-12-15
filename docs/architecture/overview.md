@@ -1,0 +1,21 @@
+# Hamnava local SFU
+
+```mermaid
+flowchart LR
+ A[Browser A] -->|HTTP or HTTPS + WS| S[Axum]
+ B[Browser B] -->|HTTP or HTTPS + WS| S
+ S --> R[Temporary room directory]
+ R -->|grant or revoke| F[Publisher feed]
+ A -->|ICE / DTLS-SRTP| U[Ingress]
+ U -->|Opus and VP8 RTP| F
+ F -->|per subscriber SSRC and PT| D[Egress]
+ D -->|DTLS-SRTP| B
+ B -->|RTCP PLI| D
+ D -->|coalesced PLI| U
+```
+
+The inverse path is independent. A send-only browser PC reserves an audio and a video slot. Each subscription uses a new receive-only PC targeting a server-generated participant ID in the same room. Screen replaces camera via replaceTrack. Audio-only closes and reoffers that subscription, which can briefly interrupt audio. No mesh negotiation, mixer, recording, transcoding, simulcast or topology migration.
+
+Each WebSocket owns its PCs. Control changes serialize under the room directory mutex. No packet path takes that lock. The atomic publication gate is checked on each packet. Readers clear publisher header extensions and CSRCs. TrackLocalStaticRTP rebinds payload type and SSRC, preserving the sequence and timestamp for each unchanged source. Library interceptors handle reports and negotiated NACK. New video receivers and downstream PLI request an upstream keyframe with 300 ms suppression. Codec adaptation, sender restarts and long gaps need impairment tests.
+
+A Tokio task reads each incoming track and each outgoing RTCP stream. A slow binding can affect others in the same static track. Bounded control queues can drop events under load. A dropped state may require reconnect. Peer count grows quadratically with full subscriptions. The eight-seat ceiling is admission policy only. Versioned REST and signaling are isolated from the Rust packet functions. Ephemeral membership and chat require no storage. A restart invalidates all links.

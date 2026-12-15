@@ -1,0 +1,85 @@
+use anyhow::{Context, Result, ensure};
+use std::sync::Arc;
+use webrtc::{
+    api::{
+        APIBuilder, interceptor_registry::register_default_interceptors, media_engine::MediaEngine,
+        setting_engine::SettingEngine,
+    },
+    peer_connection::{RTCPeerConnection, sdp::session_description::RTCSessionDescription},
+    rtp_transceiver::rtp_codec::{RTCRtpCodecCapability, RTCRtpCodecParameters},
+    track::track_local::track_local_static_rtp::TrackLocalStaticRTP,
+};
+
+pub type Peer = Arc<RTCPeerConnection>;
+pub type Output = Arc<TrackLocalStaticRTP>;
+pub fn tracks() -> [Output; 2] {
+    ["audio/opus", "video/VP8"].map(|mime| {
+        Arc::new(TrackLocalStaticRTP::new(
+            codec(mime),
+            mime.split('/').next().unwrap_or_default().into(),
+            "stage".into(),
+        ))
+    })
+}
+fn codec(mime: &str) -> RTCRtpCodecCapability {
+    let audio = mime.starts_with("audio");
+    RTCRtpCodecCapability {
+        mime_type: mime.into(),
+        clock_rate: if audio { 48000 } else { 90000 },
+        channels: if audio { 2 } else { 0 },
+        ..Default::default()
+    }
+}
+pub async fn open() -> Result<Peer> {
+    let mut media = MediaEngine::default();
+    for (mime, pt, kind) in [
+        (
+            "audio/opus",
+            111,
+            webrtc::rtp_transceiver::rtp_codec::RTPCodecType::Audio,
+        ),
+        (
+            "video/VP8",
+            96,
+            webrtc::rtp_transceiver::rtp_codec::RTPCodecType::Video,
+        ),
+    ] {
+        media.register_codec(
+            RTCRtpCodecParameters {
+                capability: codec(mime),
+                payload_type: pt,
+                ..Default::default()
+            },
+            kind,
+        )?;
+    }
+    let registry = register_default_interceptors(Default::default(), &mut media)?;
+    let mut settings = SettingEngine::default();
+    settings.set_lite(true);
+    settings.set_include_loopback_candidate(true);
+    settings.set_ip_filter(Box::new(
+        |ip| matches!(ip,std::net::IpAddr::V4(v) if v.is_private() || v.is_loopback()),
+    ));
+    let api = APIBuilder::new()
+        .with_setting_engine(settings)
+        .with_media_engine(media)
+        .with_interceptor_registry(registry)
+        .build();
+    Ok(Arc::new(api.new_peer_connection(Default::default()).await?))
+}
+pub async fn answer(pc: &Peer, sdp: String) -> Result<String> {
+    ensure!(sdp.len() < 48000, "oversize");
+    // Local ICE-lite style discovery: rely on inbound checks for peer-reflexive candidates.
+    let sdp = sdp
+        .lines()
+        .filter(|l| !l.starts_with("a=candidate:"))
+        .map(|l| format!("{l}\r\n"))
+        .collect();
+    pc.set_remote_description(RTCSessionDescription::offer(sdp)?)
+        .await?;
+    let reply = pc.create_answer(None).await?;
+    let mut done = pc.gathering_complete_promise().await;
+    pc.set_local_description(reply).await?;
+    done.recv().await;
+    Ok(pc.local_description().await.context("missing answer")?.sdp)
+}

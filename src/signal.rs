@@ -1,0 +1,216 @@
+use crate::{
+    media,
+    room::{Action, App, id},
+    transport::{self, Peer},
+};
+use anyhow::{Context, Result, ensure};
+use axum::extract::ws::{Message, WebSocket};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use tokio::{
+    sync::mpsc,
+    time::{Duration, Instant, timeout},
+};
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Join {
+    room: String,
+    name: String,
+    #[serde(default)]
+    owner: String,
+    v: u8,
+}
+
+async fn send(ws: &mut WebSocket, v: Value) -> Result<()> {
+    timeout(
+        Duration::from_secs(5),
+        ws.send(Message::Text(v.to_string().into())),
+    )
+    .await??;
+    Ok(())
+}
+struct Session {
+    app: App,
+    room: String,
+    uid: String,
+    peers: BTreeMap<String, Peer>,
+}
+impl Session {
+    async fn close(&mut self, source: &str) {
+        if let Some(pc) = self.peers.remove(source) {
+            let _ = pc.close().await;
+        }
+    }
+    async fn offer(&mut self, target: String, sdp: String, video: bool) -> Result<String> {
+        let up = target == "self";
+        ensure!(
+            !self.peers.contains_key(&target) && self.peers.len() < 8 && target != self.uid,
+            "invalid route"
+        );
+        media::validate(&sdp, up, video)?;
+        ensure!(!up || video, "two slots required");
+        let feed = {
+            let rooms = self.app.rooms.lock().await;
+            let members = &rooms.get(&self.room).context("room")?.members;
+            ensure!(members.contains_key(&self.uid), "removed");
+            members
+                .get(if up { &self.uid } else { &target })
+                .context("source")?
+                .feed
+                .clone()
+        };
+        let pc = transport::open().await?;
+        self.peers.insert(target, pc.clone());
+        if up {
+            feed.publish(&pc, self.app.stats.clone())?;
+        } else {
+            feed.subscribe(&pc, video).await?;
+        }
+        transport::answer(&pc, sdp).await
+    }
+    async fn action(&mut self, ws: &mut WebSocket, text: &str) -> Result<bool> {
+        let Ok(action) = serde_json::from_str::<Action>(text) else {
+            send(ws, json!({"op":"error","code":"invalid"})).await?;
+            return Ok(true);
+        };
+        match action {
+            Action::Leave => return Ok(false),
+            Action::Pong => {}
+            Action::Drop { target } if target != "self" => self.close(&target).await,
+            Action::Offer {
+                target,
+                video,
+                sdp,
+                request,
+            } => {
+                let existing = self.peers.contains_key(&target);
+                match timeout(
+                    Duration::from_secs(12),
+                    self.offer(target.clone(), sdp, video),
+                )
+                .await
+                {
+                    Ok(Ok(sdp)) => {
+                        send(
+                            ws,
+                            json!({"op":"answer","target":target,"request":request,"sdp":sdp}),
+                        )
+                        .await?
+                    }
+                    _ => {
+                        if !existing {
+                            self.close(&target).await;
+                        }
+                        send(
+                            ws,
+                            json!({"op":"error","code":"negotiation","request":request}),
+                        )
+                        .await?;
+                        if target == "self" {
+                            return Ok(false);
+                        }
+                    }
+                }
+            }
+            other => {
+                let result = self
+                    .app
+                    .rooms
+                    .lock()
+                    .await
+                    .get_mut(&self.room)
+                    .context("expired")?
+                    .apply(&self.uid, other);
+                if let Err(code) = result {
+                    send(ws, json!({"op":"error","code":code})).await?;
+                }
+            }
+        }
+        Ok(true)
+    }
+    async fn prune(&mut self, msg: &Value) {
+        if msg["op"] != "state" {
+            return;
+        }
+        let stale: Vec<_> = self
+            .peers
+            .keys()
+            .filter(|k| *k != "self" && msg["members"][k.as_str()].is_null())
+            .cloned()
+            .collect();
+        for k in stale {
+            self.close(&k).await;
+        }
+    }
+    async fn run(&mut self, ws: &mut WebSocket, mut rx: mpsc::Receiver<Value>) -> Result<()> {
+        send(ws, json!({"op":"joined","id":self.uid,"v":1})).await?;
+        let mut tick = tokio::time::interval(Duration::from_secs(10));
+        let mut last = Instant::now();
+        let mut count = 0;
+        let mut start = last;
+        loop {
+            tokio::select! {
+                msg = rx.recv() => {
+                    let Some(msg) = msg.filter(|_| !rx.is_closed()) else {
+                        send(ws,json!({"op":"removed"})).await?;
+                        break
+                    };
+                    self.prune(&msg).await;
+                    send(ws,msg).await?;
+                }
+                _ = tick.tick() => {
+                    ensure!(last.elapsed()<Duration::from_secs(45),"timeout");
+                    send(ws,json!({"op":"ping"})).await?;
+                }
+                incoming = ws.recv() => {
+                    let Some(Ok(Message::Text(text)))=incoming else {break};
+                    last=Instant::now();
+                    if start.elapsed()>=Duration::from_secs(1){count=0;start=last;}
+                    count+=1;
+                    ensure!(count<=40,"rate");
+                    if !self.action(ws,&text).await? {break}
+                }
+            }
+        }
+        Ok(())
+    }
+}
+pub async fn handle(mut ws: WebSocket, app: App) {
+    let Ok(Some(Ok(Message::Text(text)))) = timeout(Duration::from_secs(8), ws.recv()).await else {
+        return;
+    };
+    let Ok(join) = serde_json::from_str::<Join>(&text) else {
+        return;
+    };
+    if join.v != 1 {
+        return;
+    }
+    let uid = id();
+    let (tx, rx) = mpsc::channel(64);
+    let result = app
+        .rooms
+        .lock()
+        .await
+        .get_mut(&join.room)
+        .filter(|r| !r.expired())
+        .ok_or("expired")
+        .and_then(|r| r.join(&uid, &join.name, &join.owner, tx));
+    if let Err(code) = result {
+        let _ = send(&mut ws, json!({"op":"error","code":code})).await;
+        return;
+    }
+    let mut session = Session {
+        app,
+        room: join.room,
+        uid,
+        peers: BTreeMap::new(),
+    };
+    let _ = session.run(&mut ws, rx).await;
+    if let Some(r) = session.app.rooms.lock().await.get_mut(&session.room) {
+        r.remove(&session.uid);
+    }
+    for pc in session.peers.into_values() {
+        let _ = pc.close().await;
+    }
+}

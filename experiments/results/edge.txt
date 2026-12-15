@@ -1,0 +1,40 @@
+Hamnava · http://localhost:8097
+159.0.4402.55
+[[{"state":"connected","v":0,"a":0,"out":157,"packets":0,"concealed":0},{"state":"connected","v":8,"a":16320,"out":0,"packets":24,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":68,"packets":0,"concealed":0},{"state":"connected","v":6,"a":14880,"out":0,"packets":16,"concealed":0}]]
+verified [[{"state":"connected","v":0,"a":0,"out":157,"packets":0,"concealed":0},{"state":"connected","v":8,"a":16320,"out":0,"packets":24,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":68,"packets":0,"concealed":0},{"state":"connected","v":6,"a":14880,"out":0,"packets":16,"concealed":0}]]
+[[{"state":"connected","v":0,"a":0,"out":328,"packets":0,"concealed":0},{"state":"connected","v":49,"a":114240,"out":0,"packets":127,"concealed":0},{"state":"connected","v":8,"a":20640,"out":0,"packets":23,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":240,"packets":0,"concealed":0},{"state":"connected","v":47,"a":112800,"out":0,"packets":118,"concealed":0},{"state":"connected","v":8,"a":20640,"out":0,"packets":23,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":68,"packets":0,"concealed":0},{"state":"connected","v":10,"a":24000,"out":0,"packets":25,"concealed":0},{"state":"connected","v":9,"a":22080,"out":0,"packets":24,"concealed":0}]]
+verified [[{"state":"connected","v":0,"a":0,"out":328,"packets":0,"concealed":0},{"state":"connected","v":49,"a":114240,"out":0,"packets":127,"concealed":0},{"state":"connected","v":8,"a":20640,"out":0,"packets":23,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":240,"packets":0,"concealed":0},{"state":"connected","v":47,"a":112800,"out":0,"packets":118,"concealed":0},{"state":"connected","v":8,"a":20640,"out":0,"packets":23,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":68,"packets":0,"concealed":0},{"state":"connected","v":10,"a":24000,"out":0,"packets":25,"concealed":0},{"state":"connected","v":9,"a":22080,"out":0,"packets":24,"concealed":0}]]
+rtc_rooms 1
+rtc_members 3
+rtc_ingress_packets_total 650
+rtc_ingress_payload_bytes_total 185339
+rtc_write_errors_total 0
+
+[[{"state":"connected","v":0,"a":0,"out":571,"packets":0,"concealed":0},{"state":"connected","v":65,"a":158400,"out":0,"packets":167,"concealed":0},{"state":"connected","v":3,"a":7680,"out":0,"packets":8,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":485,"packets":0,"concealed":0},{"state":"connected","v":105,"a":252480,"out":0,"packets":264,"concealed":0},{"state":"connected","v":66,"a":160320,"out":0,"packets":169,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":314,"packets":0,"concealed":0},{"state":"connected","v":68,"a":163680,"out":0,"packets":171,"concealed":0},{"state":"connected","v":67,"a":161760,"out":0,"packets":169,"concealed":0}]]
+verified [[{"state":"connected","v":0,"a":0,"out":571,"packets":0,"concealed":0},{"state":"connected","v":65,"a":158400,"out":0,"packets":167,"concealed":0},{"state":"connected","v":3,"a":7680,"out":0,"packets":8,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":485,"packets":0,"concealed":0},{"state":"connected","v":105,"a":252480,"out":0,"packets":264,"concealed":0},{"state":"connected","v":66,"a":160320,"out":0,"packets":169,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":314,"packets":0,"concealed":0},{"state":"connected","v":68,"a":163680,"out":0,"packets":171,"concealed":0},{"state":"connected","v":67,"a":161760,"out":0,"packets":169,"concealed":0}]]
+[[{"state":"connected","v":0,"a":0,"out":625,"packets":0,"concealed":0},{"state":"connected","v":78,"a":189600,"out":0,"packets":199,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":367,"packets":0,"concealed":0},{"state":"connected","v":80,"a":192960,"out":0,"packets":201,"concealed":0}]]
+verified [[{"state":"connected","v":0,"a":0,"out":625,"packets":0,"concealed":0},{"state":"connected","v":78,"a":189600,"out":0,"packets":199,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":367,"packets":0,"concealed":0},{"state":"connected","v":80,"a":192960,"out":0,"packets":201,"concealed":0}]]
+[[{"state":"connected","v":0,"a":0,"out":783,"packets":0,"concealed":0},{"state":"connected","v":9,"a":22080,"out":0,"packets":24,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":77,"packets":0,"concealed":0},{"state":"connected","v":12,"a":29280,"out":0,"packets":31,"concealed":0}]]
+verified [[{"state":"connected","v":0,"a":0,"out":783,"packets":0,"concealed":0},{"state":"connected","v":9,"a":22080,"out":0,"packets":24,"concealed":0}],[{"state":"connected","v":0,"a":0,"out":77,"packets":0,"concealed":0},{"state":"connected","v":12,"a":29280,"out":0,"packets":31,"concealed":0}]]
+reconnection OK
+cleanup OK
+[[{"state":"connected","v":0,"a":0,"out":255,"packets":0,"concealed":0},{"state":"connected","v":10,"a":24960,"out":0,"packets":28,"concealed":1800}],[{"state":"connected","v":0,"a":0,"out":92,"packets":0,"concealed":0},{"state":"connected","v":34,"a":83520,"out":0,"packets":87,"concealed":480}]]
+verified [[{"state":"connected","v":0,"a":0,"out":255,"packets":0,"concealed":0},{"state":"connected","v":10,"a":24960,"out":0,"packets":28,"concealed":1800}],[{"state":"connected","v":0,"a":0,"out":92,"packets":0,"concealed":0},{"state":"connected","v":34,"a":83520,"out":0,"packets":87,"concealed":480}]]
+blocked {
+  state: 'connected',
+  v: 10,
+  a: 104160,
+  out: 0,
+  packets: 28,
+  concealed: 77160
+} {
+  state: 'connected',
+  v: 10,
+  a: 152640,
+  out: 0,
+  packets: 28,
+  concealed: 125640
+}
+classroom gate OK
+screen OK
+end OK

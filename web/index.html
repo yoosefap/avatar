@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>هم‌نوا · Hamnava</title>
+  <link rel="stylesheet" href="/app.css" />
+  <script type="module" src="/app.js"></script>
+  <header>
+    <strong
+      ><svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="13" fill="#157965" />
+        <path
+          d="M9 18v5m7-12v18m8-15v12m7-9v5"
+          stroke="white"
+          stroke-width="4"
+          stroke-linecap="round"
+        /></svg
+      ><span data-en="Hamnava">هم‌نوا</span></strong
+    >
+    <div class="row">
+      <output id="status" role="status"></output
+      ><button id="theme" aria-label="تغییر پوسته / Theme">◐</button
+      ><button id="lang">EN</button>
+    </div>
+  </header>
+  <main id="lobby">
+    <section>
+      <small data-en="VIDEO MEETINGS">جلسه و کلاس آنلاین</small>
+      <h1 data-en="Ready to meet?">آمادهٔ گفت‌وگو؟</h1>
+      <p data-en="Choose your name and check your camera before joining.">
+        نامتان را بنویسید و پیش از ورود، صدا و تصویر را بررسی کنید.
+      </p>
+      <form id="start">
+        <label for="name" data-en="Display name">نام نمایشی</label>
+        <input
+          id="name"
+          dir="auto"
+          required
+          maxlength="40"
+          autocomplete="given-name"
+          placeholder="…"
+        />
+        <div id="mode" class="row">
+          <button
+            type="button"
+            id="meeting"
+            aria-pressed="true"
+            data-en="Meeting"
+          >
+            جلسه</button
+          ><button
+            type="button"
+            id="classroom"
+            aria-pressed="false"
+            data-en="Classroom"
+          >
+            کلاس درس
+          </button>
+        </div>
+        <p id="hint"></p>
+        <div id="auth" hidden>
+          <label for="key" data-en="Room creation key">کلید ساخت اتاق</label
+          ><input id="key" type="password" dir="ltr" autocomplete="off" />
+        </div>
+        <button class="primary" id="enter"></button>
+      </form>
+    </section>
+    <section>
+      <div class="preview">
+        <div class="wave" id="wave" aria-hidden="true"></div>
+        <video id="preview" muted autoplay playsinline hidden></video>
+        <button id="check" data-en="Check camera and mic">
+          بررسی دوربین و میکروفون
+        </button>
+      </div>
+      <div class="devices">
+        <select id="camera" aria-label="دوربین / Camera" hidden></select
+        ><select id="mic" aria-label="میکروفون / Mic" hidden></select>
+      </div>
+    </section>
+  </main>
+  <main id="call" hidden>
+    <div class="row top">
+      <b id="roomTitle"></b><span id="quality" dir="ltr"></span
+      ><button id="invite" data-en="Copy invite link">کپی لینک دعوت</button
+      ><button id="lock" hidden></button
+      ><button id="end" hidden data-en="End for all">پایان برای همه</button>
+    </div>
+    <div class="stage">
+      <section id="grid"></section>
+      <aside>
+        <h3>
+          <span data-en="Participants">حاضران</span> · <span id="total"></span>
+        </h3>
+        <div id="members"></div>
+        <h3 data-en="Chat">گفت‌وگو</h3>
+        <div id="messages" role="log"></div>
+        <form id="chat" class="row">
+          <input
+            id="text"
+            required
+            maxlength="500"
+            dir="auto"
+            aria-label="پیام / Message"
+          /><button class="primary" data-en="Send">ارسال</button>
+        </form>
+      </aside>
+    </div>
+  </main>
+  <footer id="bar" hidden>
+    <button id="audio"></button><button id="video"></button>
+    <button id="share"></button
+    ><button id="hand" data-en="Raise hand">بالا بردن دست</button>
+    <button id="listen" data-en="Enable sound" hidden>پخش صدا</button>
+    <button id="leave" data-en="Leave">خروج</button>
+  </footer>
+</html>

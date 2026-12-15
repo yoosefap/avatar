@@ -1,0 +1,2 @@
+# Evidence protocol
+Check upstream default HEAD via GitHub API, pin source observations to that SHA and distinguish declared metadata from actual tests. Sample entrypoints and manifests without running upstream code. Record failures as unknown. Compare routing, transport ownership, runtime costs and licensing separately. Require browser media counters before adoption. Repository activity alone cannot establish maintenance quality, safety or capacity.

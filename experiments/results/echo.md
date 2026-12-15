@@ -1,0 +1,2 @@
+# Local probe · 2026-12-15
+Windows x64 Chrome, Playwright synthetic capture. Loopback-only ICE failed. Allowing private IPv4 ICE succeeded, then a long-running on_track callback prevented dual-media success. Moving the read loop to a task per track passed with 32 decoded video frames and 10560 received audio samples at the first qualifying sample. No throughput inference. str0m 0.26 rust-crypto built and produced a driver timeout. No equivalent str0m media run yet.

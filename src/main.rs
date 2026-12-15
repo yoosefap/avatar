@@ -1,0 +1,209 @@
+mod media;
+mod room;
+mod signal;
+mod transport;
+use axum::{
+    Json, Router,
+    extract::{Request, State, WebSocketUpgrade},
+    http::{StatusCode, header},
+    middleware::{self, Next},
+    response::{Html, IntoResponse, Response},
+    routing::{get, post},
+};
+use room::{App, Room, id};
+use serde::Deserialize;
+use serde_json::json;
+use std::sync::atomic::Ordering::Relaxed;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Create {
+    #[serde(default)]
+    classroom: bool,
+}
+async fn create(
+    State(app): State<App>,
+    headers: axum::http::HeaderMap,
+    Json(data): Json<Create>,
+) -> Response {
+    if let Some(key) = &app.create_key
+        && headers
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "))
+            != Some(key.as_str())
+    {
+        return (StatusCode::UNAUTHORIZED, Json(json!({"code":"key"}))).into_response();
+    }
+    let mut rooms = app.rooms.lock().await;
+    rooms.retain(|_, r| !r.expired());
+    if rooms.len() >= 32 {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(json!({"code":"capacity"})),
+        )
+            .into_response();
+    }
+    let room = id();
+    let r = Room::new(data.classroom);
+    let reply = json!({"room":room,"owner":r.owner});
+    rooms.insert(room, r);
+    Json(reply).into_response()
+}
+async fn metrics(State(app): State<App>) -> String {
+    let rooms = app.rooms.lock().await;
+    let count: usize = rooms.values().map(|r| r.members.len()).sum();
+    format!(
+        "rtc_rooms {}\nrtc_members {count}\nrtc_ingress_packets_total {}\nrtc_ingress_payload_bytes_total {}\nrtc_write_errors_total {}\n",
+        rooms.len(),
+        app.stats.packets.load(Relaxed),
+        app.stats.bytes.load(Relaxed),
+        app.stats.errors.load(Relaxed)
+    )
+}
+async fn guard(State(origins): State<Vec<String>>, req: Request, next: Next) -> Response {
+    let h = req.headers();
+    let host = h
+        .get(header::HOST)
+        .and_then(|x| x.to_str().ok())
+        .unwrap_or_default();
+    let origin = h.get(header::ORIGIN).and_then(|x| x.to_str().ok());
+    let required = req.uri().path().starts_with("/ws") || req.method() == "POST";
+    if !origins.iter().any(|o| {
+        o.split_once("://").is_some_and(|(_, a)| a == host)
+            && (origin == Some(o.as_str()) || (!required && origin.is_none()))
+    }) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let mut res = next.run(req).await;
+    for (key, value) in [
+        ("cache-control", "no-store"),
+        ("referrer-policy", "no-referrer"),
+        ("x-content-type-options", "nosniff"),
+        (
+            "content-security-policy",
+            "default-src 'self'; connect-src 'self' ws://localhost:* ws://127.0.0.1:* wss:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+        ),
+    ] {
+        res.headers_mut()
+            .insert(key, header::HeaderValue::from_static(value));
+    }
+    res
+}
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let port = std::env::var("RTC_PORT")
+        .unwrap_or_else(|_| "8080".into())
+        .parse::<u16>()?;
+    anyhow::ensure!(port > 0, "invalid port");
+    let bind = std::env::var("RTC_BIND")
+        .unwrap_or_else(|_| "127.0.0.1".into())
+        .parse::<std::net::Ipv4Addr>()?;
+    anyhow::ensure!(
+        bind.is_private() || bind == std::net::Ipv4Addr::LOCALHOST,
+        "use a private IPv4 interface"
+    );
+    let tls = std::env::var("RTC_ORIGIN").ok();
+    let key = std::env::var("RTC_CREATE_KEY").ok();
+    anyhow::ensure!(bind.is_loopback() || tls.is_some(), "LAN requires HTTPS");
+    let origins = if let Some(o) = &tls {
+        let uri = o.parse::<axum::http::Uri>()?;
+        anyhow::ensure!(
+            uri.scheme_str() == Some("https")
+                && uri
+                    .authority()
+                    .is_some_and(|a| format!("https://{a}") == *o)
+                && uri.port_u16().unwrap_or(443) == port,
+            "invalid RTC_ORIGIN"
+        );
+        anyhow::ensure!(
+            key.as_ref()
+                .is_some_and(|s| s.len() >= 32 && s.bytes().all(|b| b.is_ascii_graphic())),
+            "set a random RTC_CREATE_KEY of at least 32 ASCII characters"
+        );
+        vec![o.clone()]
+    } else {
+        vec![
+            format!("http://127.0.0.1:{port}"),
+            format!("http://localhost:{port}"),
+        ]
+    };
+    let app = App {
+        create_key: key.map(std::sync::Arc::new),
+        ..Default::default()
+    };
+    let rooms = app.rooms.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            rooms.lock().await.retain(|_, r| !r.expired());
+        }
+    });
+    let slots = std::sync::Arc::new(tokio::sync::Semaphore::new(64));
+    let router = Router::new()
+        .route(
+            "/",
+            get(|| async { Html(include_str!("../web/index.html")) }),
+        )
+        .route(
+            "/app.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../web/app.js"),
+                )
+            }),
+        )
+        .route(
+            "/app.css",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/css")],
+                    include_str!("../web/app.css"),
+                )
+            }),
+        )
+        .route("/favicon.ico", get(|| async { StatusCode::NO_CONTENT }))
+        .route("/health", get(|| async { "ok" }))
+        .route("/ready", get(|| async { "ok" }))
+        .route("/version", get(|| async { env!("CARGO_PKG_VERSION") }))
+        .route("/metrics", get(metrics))
+        .route("/api/v1/rooms", post(create))
+        .route(
+            "/ws/v1/signaling",
+            get(
+                move |ws: WebSocketUpgrade, State(app): State<App>| async move {
+                    let Ok(permit) = slots.try_acquire_owned() else {
+                        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+                    };
+                    ws.max_message_size(65536).max_frame_size(65536).on_upgrade(
+                        move |socket| async move {
+                            let _permit = permit;
+                            signal::handle(socket, app).await
+                        },
+                    )
+                },
+            ),
+        )
+        .layer(axum::extract::DefaultBodyLimit::max(4096))
+        .layer(middleware::from_fn_with_state(origins, guard))
+        .with_state(app);
+    if let Some(o) = tls {
+        let config = axum_server::tls_rustls::RustlsConfig::from_pem_file(
+            std::env::var("RTC_CERT")?,
+            std::env::var("RTC_KEY")?,
+        )
+        .await?;
+        let listener = std::net::TcpListener::bind((bind, port))?;
+        listener.set_nonblocking(true)?;
+        println!("Hamnava · {o}");
+        axum_server::from_tcp_rustls(listener, config)?
+            .serve(router.into_make_service())
+            .await?;
+    } else {
+        let listener = tokio::net::TcpListener::bind((bind, port)).await?;
+        println!("Hamnava · http://localhost:{port}");
+        axum::serve(listener, router).await?;
+    }
+    Ok(())
+}
