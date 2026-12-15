@@ -262,6 +262,87 @@
         "on"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "op": {
+          "const": "direct"
+        },
+        "target": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "kind": {
+          "enum": [
+            "offer",
+            "answer"
+          ]
+        },
+        "sdp": {
+          "type": "string",
+          "pattern": "^v=0",
+          "maxLength": 47999
+        }
+      },
+      "required": [
+        "op",
+        "target",
+        "kind",
+        "sdp"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "op": {
+          "const": "fallback"
+        },
+        "target": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        }
+      },
+      "required": [
+        "op",
+        "target"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "op": {
+          "const": "ready"
+        },
+        "epoch": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        }
+      },
+      "required": [
+        "op",
+        "epoch"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "op": {
+          "const": "abort"
+        },
+        "epoch": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        }
+      },
+      "required": [
+        "op",
+        "epoch"
+      ],
+      "additionalProperties": false
     }
   ]
 }

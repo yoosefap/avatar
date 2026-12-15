@@ -1,5 +1,5 @@
 //! In-memory room policy independent of the WebRTC implementation.
-use avatar_core::{Action, CAPACITY, Publication, id};
+use avatar_core::{Action, CAPACITY, Mode, Publication, id};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
@@ -21,7 +21,10 @@ pub struct Member<F> {
     #[serde(skip)]
     pub tx: mpsc::Sender<Value>,
 }
+mod topology;
 pub struct Room<F> {
+    pub mode: Mode,
+    pub route: topology::Route,
     pub owner: String,
     pub members: BTreeMap<String, Member<F>>,
     pub locked: bool,
@@ -31,7 +34,13 @@ pub struct Room<F> {
 }
 impl<F: Publication> Room<F> {
     pub fn new(classroom: bool) -> Self {
+        Self::with_mode(classroom, Mode::Sfu)
+    }
+    pub fn with_mode(classroom: bool, mode: Mode) -> Self {
+        let mode = if classroom { Mode::Sfu } else { mode };
         Self {
+            route: topology::Route::new(mode),
+            mode,
             owner: id(),
             members: Default::default(),
             locked: false,
@@ -58,7 +67,10 @@ impl<F: Publication> Room<F> {
         if self.locked && !host {
             return Err("locked");
         }
-        if self.members.len() >= CAPACITY {
+        if self.route.pending().is_some() {
+            return Err("switching");
+        }
+        if self.members.len() >= CAPACITY || (self.mode == Mode::P2p && self.members.len() >= 2) {
             return Err("full");
         }
         if name.trim().is_empty() || name.chars().count() > 40 || name.chars().any(char::is_control)
@@ -78,12 +90,22 @@ impl<F: Publication> Room<F> {
                 tx,
             },
         );
+        if self.route.is_direct() && self.members.len() == 3 {
+            self.route = topology::Route::preparing(uid);
+        }
         self.snapshot();
         Ok(())
     }
     pub fn remove(&mut self, uid: &str) {
         if let Some(m) = self.members.remove(uid) {
             m.feed.permit(false);
+            if let Some(third) = self.route.pending() {
+                if third == uid {
+                    self.restore_pair()
+                } else {
+                    self.route = topology::Route::Sfu;
+                }
+            }
             if self.members.is_empty() {
                 self.empty_since = Instant::now();
             }
@@ -96,9 +118,31 @@ impl<F: Publication> Room<F> {
         }
     }
     pub fn snapshot(&self) {
-        self.broadcast(json!({"op":"state","members":self.members,"locked":self.locked,"classroom":self.classroom}));
+        self.broadcast(json!({"op":"state","mode":self.mode,"route":self.route.name(),"epoch":self.route.pending(),"members":self.members,"locked":self.locked,"classroom":self.classroom}));
     }
     pub fn apply(&mut self, uid: &str, action: Action) -> Result<(), &'static str> {
+        if !self.members.contains_key(uid) {
+            return Err("gone");
+        }
+        match &action {
+            Action::Direct { target, kind, sdp } => return self.direct(uid, target, kind, sdp),
+            Action::Fallback { target }
+                if self.mode == Mode::Auto
+                    && self.route.is_direct()
+                    && target != uid
+                    && self.members.contains_key(target) =>
+            {
+                self.route = topology::Route::Sfu;
+                self.snapshot();
+                return Ok(());
+            }
+            Action::Ready { epoch } => return self.ready(uid, epoch),
+            Action::Abort { epoch } => {
+                self.abort(epoch);
+                return Ok(());
+            }
+            _ => {}
+        }
         let me = self.members.get_mut(uid).ok_or("gone")?;
         match action {
             Action::Chat { text } if !text.trim().is_empty() && text.len() <= 2000 => {
@@ -109,7 +153,7 @@ impl<F: Publication> Room<F> {
             Action::Hand { on } => me.hand = on,
             Action::Share { on } if me.allowed => me.sharing = on,
             Action::Lock { on } if me.host => self.locked = on,
-            Action::Permit { target, on } if me.host => {
+            Action::Permit { target, on } if me.host && self.route.is_sfu() => {
                 let m = self
                     .members
                     .get_mut(&target)
@@ -174,6 +218,79 @@ mod tests {
         r.apply("h", Action::End).unwrap();
         assert!(r.expired());
     }
+    fn pair(mode: Mode) -> Room<TestFeed> {
+        let mut room = Room::with_mode(false, mode);
+        for name in ["a", "b"] {
+            room.join(name, name, "", mpsc::channel(16).0).unwrap();
+        }
+        room
+    }
+    #[test]
+    fn direct_policy_and_signaling() {
+        let mut r = pair(Mode::P2p);
+        assert!(r.route.is_direct());
+        assert_eq!(r.join("c", "C", "", mpsc::channel(8).0), Err("full"));
+        assert!(Room::<TestFeed>::with_mode(true, Mode::Auto).route.is_sfu());
+        let direct = |to: &str| Action::Direct {
+            target: to.into(),
+            kind: "offer".into(),
+            sdp: "v=0".into(),
+        };
+        assert_eq!(r.apply("a", direct("outside")), Err("denied"));
+        assert_eq!(r.apply("a", direct("a")), Err("denied"));
+        assert_eq!(r.apply("b", direct("a")), Err("denied"));
+        assert_eq!(
+            r.apply("a", Action::Fallback { target: "b".into() }),
+            Err("denied")
+        );
+        let mut auto = pair(Mode::Auto);
+        auto.apply("a", Action::Fallback { target: "b".into() })
+            .unwrap();
+        assert!(auto.route.is_sfu());
+        assert_eq!(auto.apply("a", direct("b")), Err("denied"));
+    }
+    #[test]
+    fn abort_then_commit_only_after_three_distinct_acks() {
+        let mut r = pair(Mode::Auto);
+        r.join("c", "C", "", mpsc::channel(8).0).unwrap();
+        assert_eq!(r.join("d", "D", "", mpsc::channel(8).0), Err("switching"));
+        r.abort("c");
+        assert!(r.route.is_direct());
+        assert_eq!(r.members.len(), 2);
+        r.join("d", "D", "", mpsc::channel(8).0).unwrap();
+        r.abort("c");
+        let ack = |s: &str| Action::Ready { epoch: s.into() };
+        r.apply("d", ack("c")).unwrap();
+        for uid in ["a", "a", "b"] {
+            r.apply(uid, ack("d")).unwrap();
+        }
+        assert_eq!(r.route.pending(), Some("d"));
+        r.apply("d", ack("d")).unwrap();
+        r.remove("d");
+        assert!(r.route.is_sfu());
+    }
+    #[test]
+    fn direct_is_unicast_and_sender_is_authenticated() {
+        let mut r = Room::<TestFeed>::with_mode(false, Mode::P2p);
+        let (tx, mut a) = mpsc::channel(10);
+        r.join("a", "A", "", tx).unwrap();
+        let (tx, mut b) = mpsc::channel(10);
+        r.join("b", "B", "", tx).unwrap();
+        r.apply(
+            "a",
+            Action::Direct {
+                target: "b".into(),
+                kind: "offer".into(),
+                sdp: "v=0".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(a.len(), 2);
+        assert_eq!(a.try_recv().unwrap()["op"], "state");
+        assert_eq!(b.try_recv().unwrap()["route"], "p2p");
+        assert_eq!(b.try_recv().unwrap()["from"], "a");
+    }
+
     #[test]
     fn capacity() {
         let mut r = Room::<TestFeed>::new(false);

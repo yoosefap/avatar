@@ -8,6 +8,7 @@ pub type Room = avatar_room::Room<Feed>;
 pub type Rooms = Arc<Mutex<BTreeMap<String, Room>>>;
 #[derive(Clone, Default)]
 pub struct App {
+    pub disable_p2p: bool,
     pub network: Arc<avatar_network::Network>,
     pub create_key: Option<Arc<String>>,
     pub rooms: Rooms,
@@ -57,7 +58,9 @@ impl Session {
         ensure!(!up || video, "two slots required");
         let feed = {
             let rooms = self.app.rooms.lock().await;
-            let members = &rooms.get(&self.room).context("room")?.members;
+            let room = rooms.get(&self.room).context("room")?;
+            ensure!(!room.route.is_direct(), "wrong topology");
+            let members = &room.members;
             ensure!(members.contains_key(&self.uid), "removed");
             members
                 .get(if up { &self.uid } else { &target })
@@ -137,7 +140,15 @@ impl Session {
                             json!({"op":"error","code":"negotiation","request":request}),
                         )
                         .await?;
-                        if target == "self" {
+                        if target == "self"
+                            && self
+                                .app
+                                .rooms
+                                .lock()
+                                .await
+                                .get(&self.room)
+                                .is_none_or(|r| r.route.is_sfu())
+                        {
                             return Ok(false);
                         }
                     }
@@ -161,6 +172,12 @@ impl Session {
     }
     async fn prune(&mut self, msg: &Value) {
         if msg["op"] != "state" {
+            return;
+        }
+        if msg["route"] == "p2p" {
+            for link in std::mem::take(&mut self.peers).into_values() {
+                let _ = link.pc.close().await;
+            }
             return;
         }
         let stale: Vec<_> = self
@@ -238,6 +255,22 @@ pub async fn handle(mut ws: WebSocket, app: App) {
     if let Err(code) = result {
         let _ = send(&mut ws, json!({"op":"error","code":code})).await;
         return;
+    }
+    // A generation is the joining participant's unique ID. Late deadlines cannot cancel a later migration.
+    if app
+        .rooms
+        .lock()
+        .await
+        .get(&join.room)
+        .is_some_and(|r| r.route.pending() == Some(uid.as_str()))
+    {
+        let (rooms, room, epoch) = (app.rooms.clone(), join.room.clone(), uid.clone());
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(18)).await;
+            if let Some(r) = rooms.lock().await.get_mut(&room) {
+                r.abort(&epoch);
+            }
+        });
     }
     let mut session = Session {
         app,

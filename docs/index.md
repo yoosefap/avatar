@@ -4,3 +4,5 @@
 [Research conclusions](research/research-conclusions.md) · [Roadmap](roadmap/roadmap.md) · [LAN](deployment/lan.md) · [Dependencies](../THIRD_PARTY_NOTICES.md)
 
 [WAN and TURN](deployment/internet.md) · [Network lab](testing/network.md)
+
+[0006 · Hybrid meetings](adr/0006-hybrid-p2p-sfu.md)

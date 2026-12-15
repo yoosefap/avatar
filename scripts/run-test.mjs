@@ -41,7 +41,9 @@ try {
   await import(
     echo
       ? '../experiments/browser-interoperability/echo.mjs'
-      : '../tests/call.mjs'
+      : process.argv.includes('--hybrid')
+        ? '../tests/hybrid.mjs'
+        : '../tests/call.mjs'
   )
 } finally {
   server.kill()

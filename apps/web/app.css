@@ -371,3 +371,13 @@ footer {
     grid-row: auto;
   }
 }
+
+#topology {
+  width: 100%;
+  margin-top: 12px;
+}
+#route {
+  color: var(--brand);
+  font-weight: bold;
+  font-size: 14px;
+}

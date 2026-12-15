@@ -17,6 +17,8 @@ use std::sync::atomic::Ordering::Relaxed;
 struct Create {
     #[serde(default)]
     classroom: bool,
+    #[serde(default)]
+    mode: avatar_core::Mode,
 }
 fn authorized(app: &App, h: &axum::http::HeaderMap) -> bool {
     app.create_key.as_ref().is_none_or(|key| {
@@ -44,8 +46,22 @@ async fn create(
             .into_response();
     }
     let room = id();
-    let r = Room::new(data.classroom);
-    let reply = json!({"room":room,"owner":r.owner});
+    if data.mode == avatar_core::Mode::P2p && (data.classroom || app.disable_p2p) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"code":"direct_disabled"})),
+        )
+            .into_response();
+    }
+    let r = Room::with_mode(
+        data.classroom,
+        if app.disable_p2p {
+            avatar_core::Mode::Sfu
+        } else {
+            data.mode
+        },
+    );
+    let reply = json!({"room":room,"owner":r.owner,"mode":r.mode});
     rooms.insert(room, r);
     Json(reply).into_response()
 }
@@ -134,7 +150,13 @@ async fn main() -> anyhow::Result<()> {
             format!("http://localhost:{port}"),
         ]
     };
+    let disable_p2p = match std::env::var("RTC_ALLOW_P2P").as_deref() {
+        Ok("false") => true,
+        Ok("true") | Err(std::env::VarError::NotPresent) => false,
+        _ => anyhow::bail!("RTC_ALLOW_P2P expects true or false"),
+    };
     let app = App {
+        disable_p2p,
         network: std::sync::Arc::new(network),
         create_key: key.map(std::sync::Arc::new),
         ..Default::default()
@@ -176,6 +198,15 @@ async fn main() -> anyhow::Result<()> {
                 (
                     [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
                     include_str!("../../web/quality.js"),
+                )
+            }),
+        )
+        .route(
+            "/direct.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../../web/direct.js"),
                 )
             }),
         )

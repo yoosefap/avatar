@@ -1,14 +1,11 @@
-# Phase 3 report · Avatar 0.2.0 · 2026-12-15
+# Avatar 0.3.0 · Hybrid calls · 2026-12-15
 
-Branch main, source commits 7050e28 (local baseline), a545593 (workspace), 1660288 (network) and 15ef48d (quality). See [phase 0–2 history](local-baseline.md). Rust 1.98 MSVC Windows x64, Node 24.11.0, Chrome 158 and Edge 159.
+[Previous report](phase3.md) · [Decision and limitations](../adr/0006-hybrid-p2p-sfu.md) · [Wire format](../protocols/signaling.md)
 
-## Implemented and verified
-The six library packages and two apps are described in [architecture](../architecture/overview.md). WebRTC transport, SFU and room policy have separate test boundaries. The room crate uses the core Publication trait. Server settings add one-to-one IPv4 candidate mapping, an explicit UDP range and external browser TURN/STUN. Credential distribution follows room admission. Manual and automatic bandwidth policy, transient video gates, ICE restart, reconnect and selected relay indicators ship in the embedded client. See [decisions](../adr/README.md).
+Room owns routing, admission and rollback. Signaling owns the deadline and cleans up provisional WebRTC peers. The web client owns direct negotiation, playback and readiness. Classroom and legacy API rooms keep their SFU behavior. Test the hybrid flow alongside the existing SFU, TLS and impaired TURN checks in the Check workflow.
 
-Release and debug builds, fmt, Clippy with warnings denied, cargo doc, six Rust tests, three Node tests, HTTPS origin/key checks and both browser runs passed. The transport integration test inspects mapped SDP using a documentation address. It makes no WAN claim. [Network procedure and results](../testing/network.md) cover real UDP relay traffic and controlled packet loss. A loopback-only browser TURN address failed to produce a route here. The test uses a self-addressed private IPv4 proxy. Overlapping browser suites initially collided on a fixed test port. The direct suite now selects a free port, verifies readiness and passed on rerun. No throughput benchmark. Use [README](../../README.md) to reproduce.
+## Dependency follow-up
+Run 49622072497 flagged RUSTSEC-2026-0387 and RUSTSEC-2026-0620. The workspace now uses webrtc 0.17.4 and crypto-bigint 0.7.12. Its dtls dependency still requests x25519-dalek 2. A local unpublished patch under compat adapts only the calls dtls needs to x25519-dalek 3 and curve25519-dalek 5.1.0. Dalek generates the secret with the OS RNG and performs key agreement. The bridge implements no cryptographic primitives. Remove it once dtls supports the newer API. Review this patch before production.
 
-## Partial acceptance and risks
-Controlled loss experiment complete. Physical WAN, actual Coturn TCP/TLS, cross-platform builds, soak and impairment matrix remain open. No P2P or topology migration. TURN is external. No provisioned domain, cloud host or production keys. Control messages and media use different network paths. A valid invitation is reusable. See [threat model](../security/threats.md). Dependency review remains incomplete. cargo-audit and cargo-deny are CI tasks and were unavailable locally. The credential signer now directly uses ring and base64 already present in the lockfile. No new distribution license decision.
-
-## Next validation
-Run [the WAN checklist](../deployment/internet.md) from independent access networks. Verify TCP/TLS fallback, credential renewal across one hour and loss under upstream bandwidth shaping. Measure freeze and audio concealment intervals before changing thresholds. Continue the [roadmap](roadmap.md) with churn and relay abuse protection.
+## Next verification
+Measure audio gaps and peak upload on separate devices with TURN-only ICE and transient loss at admission. Exercise tab suspension and congestion during screen sharing. Verify trusted HTTPS, external Coturn TCP/TLS and physical device capture before expanding beyond controlled tests.

@@ -6,7 +6,7 @@ jobs:
   media:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
@@ -19,10 +19,11 @@ jobs:
       - run: cargo build --locked --example relay
       - run: node tests/turn.mjs --release
       - run: node scripts/run-test.mjs --release
+      - run: node scripts/run-test.mjs --release --hybrid
   dependencies:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: cargo install cargo-audit cargo-deny --locked
       - run: cargo audit
       - run: cargo deny check

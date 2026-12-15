@@ -1,5 +1,15 @@
 //! Shared signaling types and the media capability boundary.
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    #[default]
+    Sfu,
+    P2p,
+    Auto,
+}
+
 use std::sync::Arc;
 pub const CAPACITY: usize = 8;
 pub trait Publication: Send + Sync + 'static {
@@ -22,6 +32,20 @@ pub struct Join {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
+    Direct {
+        target: String,
+        kind: String,
+        sdp: String,
+    },
+    Fallback {
+        target: String,
+    },
+    Ready {
+        epoch: String,
+    },
+    Abort {
+        epoch: String,
+    },
     Chat {
         text: String,
     },

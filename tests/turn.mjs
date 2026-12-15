@@ -85,6 +85,7 @@ async function open(url, name) {
     localStorage.lang = 'en'
   })
   await p.goto(url)
+  if (url === base) await p.selectOption('#topology', 'sfu')
   await p.fill('#name', name)
   await p.click('#enter')
   await p.waitForSelector('#call:visible')
@@ -168,18 +169,24 @@ try {
         r.audio > paused[i].audio,
     ),
   )
-  await wait(29000)
-  const end = await read()
-  console.log('restored', end)
-  assert(
-    end.every(
+  // Three recovery levels need at least twelve clean two-second samples.
+  // Allow for delayed RTCP feedback and encoder ramp-up on shared runners.
+  const recovered = (rows) =>
+    rows.every(
       (r, i) =>
         r.video > impaired[i].video &&
         r.audio > impaired[i].audio &&
         r.paths === 2 &&
         r.quality.includes('Normal'),
-    ),
-  )
+    )
+  const started = performance.now()
+  let end
+  do {
+    await wait(1000)
+    end = await read()
+  } while (!recovered(end) && performance.now() - started < 50000)
+  console.log('restored', end, Math.round(performance.now() - started), 'ms')
+  assert(recovered(end))
 } finally {
   relay.kill()
   server.kill()

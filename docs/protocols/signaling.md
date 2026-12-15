@@ -1,6 +1,14 @@
 # Local protocol v1
 Send POST /api/v1/rooms with matching Origin, application/json body `{"classroom":true}` and, when configured, Authorization Bearer creation key. Reply contains room (invite capability) and owner (privileged secret). Never distribute owner. Browser keeps the latter in sessionStorage. Room IDs travel in the URL fragment. Empty rooms expire after 15 minutes, with a minute sweep. End invalidates immediately.
 
+Optional creation field mode accepts sfu (API default), auto (web meeting default) or p2p (two seats only). The creation response reports effective mode. State includes mode, route and epoch. See [policy](../adr/0006-hybrid-p2p-sfu.md).
+
+For route p2p the smaller member ID sends direct(target,kind=offer,sdp), the other sends kind=answer. The server replaces target with the authenticated sender ID in from. Use sendrecv audio and video and gathered candidates. A failed auto pair can request fallback(target) to SFU.
+
+During switching, negotiate SFU as below while retaining the direct connection. Send ready(epoch) once connected, or abort(epoch) on failure. Only state with route sfu commits the handover. On return to p2p discard staged connections. Epoch is the third participant ID. Stale acknowledgements have no effect.
+
+### SFU exchange
+
 ```mermaid
 sequenceDiagram
  participant B as Browser

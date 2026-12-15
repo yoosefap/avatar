@@ -57,6 +57,19 @@
             کلاس درس
           </button>
         </div>
+        <select id="topology" aria-label="مسیر تماس / Call mode">
+          <option value="sfu" data-en="Server (SFU)">از طریق سرور (SFU)</option>
+          <option
+            selected
+            value="auto"
+            data-en="Automatic · direct until a third joins"
+          >
+            خودکار · مستقیم تا ورود نفر سوم
+          </option>
+          <option value="p2p" data-en="Direct · two people only">
+            مستقیم · فقط دو نفر (P2P)
+          </option>
+        </select>
         <p id="hint"></p>
         <div id="auth" hidden>
           <label for="key" data-en="Room creation key">کلید ساخت اتاق</label
@@ -81,7 +94,8 @@
   </main>
   <main id="call" hidden>
     <div class="row top">
-      <b id="roomTitle"></b><span id="quality" dir="ltr"></span
+      <b id="roomTitle"></b><output id="route" aria-live="polite"></output
+      ><span id="quality" dir="ltr"></span
       ><select id="budget" aria-label="مصرف اینترنت / Network preference">
         <option value="0" data-en="Automatic">کیفیت خودکار</option>
         <option value="2" data-en="Save data">مصرف کم</option>
