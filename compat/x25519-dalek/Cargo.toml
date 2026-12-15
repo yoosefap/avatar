@@ -1,0 +1,12 @@
+[package]
+name = "x25519-dalek"
+version = "2.0.2"
+edition = "2024"
+publish = false
+
+[features]
+static_secrets = []
+
+[dependencies]
+dalek3 = { package = "x25519-dalek", version = "3", features = ["static_secrets", "getrandom"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
