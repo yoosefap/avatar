@@ -30,16 +30,21 @@ async fn send(ws: &mut WebSocket, v: Value) -> Result<()> {
     .await??;
     Ok(())
 }
+struct Link {
+    pc: Peer,
+    gate: Option<media::VideoGate>,
+    video: bool,
+}
 struct Session {
     app: App,
     room: String,
     uid: String,
-    peers: BTreeMap<String, Peer>,
+    peers: BTreeMap<String, Link>,
 }
 impl Session {
     async fn close(&mut self, source: &str) {
         if let Some(pc) = self.peers.remove(source) {
-            let _ = pc.close().await;
+            let _ = pc.pc.close().await;
         }
     }
     async fn offer(&mut self, target: String, sdp: String, video: bool) -> Result<String> {
@@ -61,11 +66,15 @@ impl Session {
                 .clone()
         };
         let pc = transport::open(self.app.network.media).await?;
-        self.peers.insert(target, pc.clone());
+        let link = self.peers.entry(target).or_insert_with(|| Link {
+            pc: pc.clone(),
+            gate: None,
+            video,
+        });
         if up {
             feed.publish(&pc, self.app.stats.clone())?;
         } else {
-            feed.subscribe(&pc, video).await?;
+            link.gate = feed.subscribe(&pc, video).await?;
         }
         transport::answer(&pc, sdp).await
     }
@@ -77,6 +86,27 @@ impl Session {
         match action {
             Action::Leave => return Ok(false),
             Action::Pong => {}
+            Action::Video { target, on } => {
+                if let Some(gate) = self.peers.get_mut(&target).and_then(|l| l.gate.as_mut()) {
+                    timeout(Duration::from_secs(3), gate.set(on)).await??;
+                    send(ws, json!({"op":"video","target":target,"on":on})).await?;
+                }
+            }
+            Action::Restart {
+                target,
+                sdp,
+                request,
+            } => {
+                let link = self.peers.get(&target).context("unknown route")?;
+                media::validate(&sdp, target == "self", link.video)?;
+                let answer =
+                    timeout(Duration::from_secs(10), transport::answer(&link.pc, sdp)).await??;
+                send(
+                    ws,
+                    json!({"op":"answer","target":target,"request":request,"sdp":answer}),
+                )
+                .await?;
+            }
             Action::Drop { target } if target != "self" => self.close(&target).await,
             Action::Offer {
                 target,
@@ -220,6 +250,6 @@ pub async fn handle(mut ws: WebSocket, app: App) {
         r.remove(&session.uid);
     }
     for pc in session.peers.into_values() {
-        let _ = pc.close().await;
+        let _ = pc.pc.close().await;
     }
 }

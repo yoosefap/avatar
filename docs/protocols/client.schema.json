@@ -214,6 +214,54 @@
         "op"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "op": {
+          "const": "restart"
+        },
+        "target": {
+          "type": "string"
+        },
+        "sdp": {
+          "type": "string",
+          "maxLength": 47999
+        },
+        "request": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "required": [
+        "op",
+        "target",
+        "sdp",
+        "request"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "op": {
+          "const": "video"
+        },
+        "target": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "on": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "op",
+        "target",
+        "on"
+      ],
+      "additionalProperties": false
     }
   ]
 }

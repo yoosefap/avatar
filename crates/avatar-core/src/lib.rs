@@ -48,6 +48,15 @@ pub enum Action {
         video: bool,
         request: u32,
     },
+    Video {
+        target: String,
+        on: bool,
+    },
+    Restart {
+        target: String,
+        sdp: String,
+        request: u32,
+    },
     Drop {
         target: String,
     },

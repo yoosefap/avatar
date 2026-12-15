@@ -102,12 +102,20 @@ impl Feed {
             })])
             .await;
     }
-    pub async fn subscribe(self: &Arc<Self>, pc: &Peer, video: bool) -> Result<()> {
+    pub async fn subscribe(self: &Arc<Self>, pc: &Peer, video: bool) -> Result<Option<VideoGate>> {
+        let mut gate = None;
         for (i, t) in self.tracks.iter().enumerate() {
             if i == 1 && !video {
                 break;
             }
             let sender = pc.add_track(t.clone()).await?;
+            if i == 1 {
+                gate = Some(VideoGate {
+                    sender: sender.clone(),
+                    feed: self.clone(),
+                    active: true,
+                });
+            }
             let feed = self.clone();
             tokio::spawn(async move {
                 while let Ok((packets, _)) = sender.read_rtcp().await {
@@ -126,6 +134,31 @@ impl Feed {
                 }
             })
         }));
+        Ok(gate)
+    }
+}
+/// Pauses a subscriber without replacing their audio sender or ICE transport.
+pub struct VideoGate {
+    sender: Arc<webrtc::rtp_transceiver::rtp_sender::RTCRtpSender>,
+    feed: Arc<Feed>,
+    active: bool,
+}
+impl VideoGate {
+    pub async fn set(&mut self, on: bool) -> Result<()> {
+        if on == self.active {
+            return Ok(());
+        }
+        // An idle VP8 track keeps the negotiated encoder binding alive for resumption.
+        let output = if on {
+            self.feed.tracks[1].clone()
+        } else {
+            transport::tracks()[1].clone()
+        };
+        self.sender.replace_track(Some(output)).await?;
+        self.active = on;
+        if on {
+            self.feed.keyframe().await;
+        }
         Ok(())
     }
 }

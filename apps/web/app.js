@@ -1,3 +1,4 @@
+import { measure, applySender, nextLevel } from './quality.js'
 const $ = (id) => document.getElementById(id)
 const english = localStorage.lang === 'en'
 const t = (fa, en) => (english ? en : fa)
@@ -237,6 +238,7 @@ function drop(target, notify = false) {
   const l = links.get(target)
   if (!l) return
   links.delete(target)
+  clearTimeout(l.timer)
   l.pc.close()
   if (notify && l.sent) send({ op: 'drop', target })
 }
@@ -269,7 +271,19 @@ async function connect(target) {
   }
   pc.onconnectionstatechange = () => {
     if (links.get(target) !== link) return
-    if (pc.connectionState === 'failed') ws.close()
+    if (
+      !link.restarting &&
+      ['disconnected', 'failed'].includes(pc.connectionState)
+    ) {
+      if (!link.timer)
+        link.timer = setTimeout(
+          () => recover(target, link),
+          pc.connectionState === 'failed' ? 0 : 4000,
+        )
+    } else if (pc.connectionState === 'connected' && !link.restarting) {
+      clearTimeout(link.timer)
+      link.timer = null
+    }
     if (up && pc.connectionState === 'connected') {
       retry = 0
       note(t('متصل', 'Connected'))
@@ -329,7 +343,8 @@ function render() {
     }
     if (id !== uid) {
       if (!links.has(id)) connect(id).catch(issue)
-      tile.video.hidden = !m.allowed || audioOnly.has(id)
+      tile.video.hidden =
+        !m.allowed || audioOnly.has(id) || !!links.get(id)?.paused
       action(
         audioOnly.has(id) ? t('تصویر', 'Video') : t('فقط صدا', 'Audio only'),
         () => {
@@ -398,10 +413,24 @@ async function receive(m) {
       render()
       break
     }
+    case 'video': {
+      const l = links.get(m.target)
+      if (l) {
+        l.paused = !m.on
+        l.previous = undefined
+      }
+      const tile = tiles.get(m.target)
+      if (tile)
+        tile.video.hidden =
+          !m.on || audioOnly.has(m.target) || !state?.members[m.target]?.allowed
+      break
+    }
     case 'answer': {
       const link = links.get(m.target)
-      if (link?.request === m.request)
+      if (link?.request === m.request) {
         await link.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp })
+        if (link.restarting) link.answered = true
+      }
       break
     }
     case 'chat': {
@@ -441,7 +470,7 @@ function finish(msg) {
   $('lobby').hidden = false
   $('enter').disabled = false
   $('lang').hidden = false
-  enter.textContent = t('بازگشت به خانه', 'Back to home')
+  $('enter').textContent = t('بازگشت به خانه', 'Back to home')
   note(msg)
 }
 function join() {
@@ -533,26 +562,112 @@ $('chat').onsubmit = (e) => {
   send({ op: 'chat', text: $('text').value })
   $('text').value = ''
 }
-setInterval(async () => {
-  let rtt,
+async function recover(target, link) {
+  const { pc } = link
+  if (links.get(target) !== link) return
+  link.timer = null
+  if (pc.connectionState === 'connected') return
+  if (link.restarting || pc.signalingState !== 'stable') return ws.close()
+  link.restarting = true
+  note(t('تلاش برای بازیابی رسانه…', 'Restarting ICE…'))
+  try {
+    const offer = await pc.createOffer({ iceRestart: true })
+    await pc.setLocalDescription(offer)
+    if (links.get(target) !== link) return
+    link.request = ++serial
+    send({
+      op: 'restart',
+      request: link.request,
+      target,
+      sdp: pc.localDescription.sdp,
+    })
+    link.timer = setTimeout(() => {
+      if (links.get(target) !== link) return
+      link.timer = null
+      if (!link.answered || pc.connectionState !== 'connected') ws.close()
+      else {
+        link.restarting = false
+        link.answered = false
+        note(t('متصل', 'Connected'))
+      }
+    }, 12000)
+  } catch {
+    if (links.get(target) === link) ws.close()
+  }
+}
+
+async function monitor() {
+  let rtt = 0,
+    loss = 0,
+    worst = 0,
     peak = 0.04,
-    active
-  for (const [id, { pc }] of links) {
-    for (const s of (await pc.getStats()).values()) {
-      if (
-        s.type === 'candidate-pair' &&
-        s.nominated &&
-        s.currentRoundTripTime != null
+    active,
+    relay = false
+  const preferred =
+    focus && focus !== uid
+      ? focus
+      : [...links.keys()].find(
+          (id) =>
+            id !== 'self' && !audioOnly.has(id) && state?.members[id]?.allowed,
+        )
+  for (const [id, link] of links) {
+    if (link.pc.connectionState !== 'connected') continue
+    const up = id === 'self'
+    const sample = measure(link, await link.pc.getStats(), up)
+    if (links.get(id) !== link) continue
+    relay ||= sample.relay
+    rtt = Math.max(rtt, sample.rtt)
+    loss = Math.max(loss, sample.loss)
+    const level = Math.max(Number($('budget').value), nextLevel(link, sample))
+    worst = Math.max(worst, level)
+    if (up) {
+      await applySender(link, level, !!display).catch(() =>
+        note(t('تغییر کیفیت پشتیبانی نشد', 'Adaptation unavailable')),
       )
-        rtt = Math.max(rtt || 0, s.currentRoundTripTime)
-      if (s.type === 'inbound-rtp' && s.audioLevel > peak) {
-        peak = s.audioLevel
+    } else {
+      if (sample.volume > peak) {
+        peak = sample.volume
         active = id
+      }
+      if (!audioOnly.has(id)) {
+        const pause =
+          level === 3 ||
+          (level === 2 &&
+            links.size > 2 &&
+            id !== preferred &&
+            !state?.members[id]?.sharing)
+        if (pause !== !!link.requestedPause) {
+          send({ op: 'video', target: id, on: !pause })
+          link.requestedPause = pause
+        }
       }
     }
   }
   for (const [id, tile] of tiles)
     tile.box.classList.toggle('speaking', id === active)
-  $('quality').textContent =
-    rtt == null ? '' : 'RTT ' + Math.round(rtt * 1000) + ' ms'
-}, 2000)
+  const label = t(
+    ['عادی', 'کاهش کیفیت', 'کم‌مصرف', 'اولویت صدا'],
+    ['Normal', 'Reduced', 'Low data', 'Audio first'],
+  )[worst]
+  $('quality').dataset.level = String(worst)
+  $('quality').textContent = links.size
+    ? label +
+      ' · ' +
+      (relay ? 'TURN · ' : '') +
+      Math.round(rtt * 1000) +
+      ' ms · ' +
+      (loss * 100).toFixed(1) +
+      '% ' +
+      t('افت', 'loss')
+    : ''
+}
+async function schedule() {
+  try {
+    if (uid) await monitor()
+  } catch {
+    if (uid) note(t('آمار شبکه در دسترس نیست', 'Network stats unavailable'))
+  } finally {
+    setTimeout(schedule, 2000)
+  }
+}
+schedule()

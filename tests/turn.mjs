@@ -151,17 +151,33 @@ try {
   console.log('relay', start, { total, routes: routes.size })
   assert(start.every((r) => r.paths === 2 && r.audio > 15 && r.video > 3))
   loss = 7
-  await wait(14000)
+  await wait(11000)
+  const paused = await read()
+  await wait(3000)
   loss = 0
   const impaired = await read()
   console.log('impaired', impaired, { dropped, total })
   assert(dropped > 0 && impaired.every((r, i) => r.audio > start[i].audio))
-  await wait(27000)
+  assert(
+    impaired.every(
+      (r, i) =>
+        r.paths === 2 &&
+        r.loss > 0 &&
+        r.quality.includes('Audio first') &&
+        r.video === paused[i].video &&
+        r.audio > paused[i].audio,
+    ),
+  )
+  await wait(29000)
   const end = await read()
   console.log('restored', end)
   assert(
     end.every(
-      (r, i) => r.video > impaired[i].video && r.audio > impaired[i].audio,
+      (r, i) =>
+        r.video > impaired[i].video &&
+        r.audio > impaired[i].audio &&
+        r.paths === 2 &&
+        r.quality.includes('Normal'),
     ),
   )
 } finally {

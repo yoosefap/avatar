@@ -1,0 +1,86 @@
+// Windows are sampled every two seconds. Values are experimental and unit tested.
+export function classify({
+  rtt = 0,
+  loss = 0,
+  jitter = 0,
+  available = Infinity,
+}) {
+  if (loss >= 0.09 || rtt >= 0.85 || jitter >= 0.15 || available < 115000)
+    return 3
+  if (loss >= 0.045 || rtt >= 0.48 || jitter >= 0.09 || available < 280000)
+    return 2
+  if (loss >= 0.02 || rtt >= 0.26 || jitter >= 0.05 || available < 550000)
+    return 1
+  return 0
+}
+
+export function nextLevel(link, sample) {
+  const requested = classify(sample)
+  link.level ??= 0
+  const direction = Math.sign(requested - link.level)
+  link.streak = direction === link.direction ? link.streak + 1 : 1
+  link.direction = direction
+  if (direction > 0 && link.streak >= 2) {
+    link.level = requested
+    link.streak = 0
+  } else if (direction < 0 && link.streak >= 4) {
+    link.level--
+    link.streak = 0
+  }
+  return link.level
+}
+
+export function measure(link, stats, up) {
+  const sample = { loss: 0, rtt: 0, jitter: 0, volume: 0, relay: false }
+  const next = new Map()
+  for (const s of stats.values()) {
+    if (s.type === 'transport' && s.selectedCandidatePairId) {
+      const pair = stats.get(s.selectedCandidatePairId)
+      if (!pair) continue
+      sample.relay = stats.get(pair.localCandidateId)?.candidateType === 'relay'
+      sample.rtt = pair.currentRoundTripTime || 0
+      if (up && pair.availableOutgoingBitrate > 0)
+        sample.available = pair.availableOutgoingBitrate
+    }
+    if (up && s.type === 'remote-inbound-rtp') {
+      // A paused encoder can leave the last video loss report frozen indefinitely.
+      if (s.kind === 'video' && link.applied === 3) continue
+      sample.loss = Math.max(sample.loss, s.fractionLost || 0)
+      sample.jitter = Math.max(sample.jitter, s.jitter || 0)
+    }
+    if (!up && s.type === 'inbound-rtp') {
+      sample.volume = Math.max(sample.volume, s.audioLevel || 0)
+      const prev = link.previous?.get(s.id)
+      next.set(s.id, s)
+      if (!prev) continue
+      const received = s.packetsReceived - prev.packetsReceived
+      const lost = Math.max(0, s.packetsLost - prev.packetsLost)
+      if (received + lost >= 16) {
+        sample.loss = Math.max(sample.loss, lost / (lost + received))
+        sample.jitter = Math.max(sample.jitter, s.jitter || 0)
+      }
+    }
+  }
+  link.previous = next
+  return sample
+}
+
+export async function applySender(link, level, display) {
+  const sender = link.senders.video
+  if (!sender.track || sender.track.readyState !== 'live') return
+  if (link.applied === level && link.source === sender.track) return
+  const params = sender.getParameters()
+  const enc = params.encodings?.[0]
+  if (!enc) return
+  enc.active = level < 3
+  enc.maxBitrate = (
+    display
+      ? [1800000, 620000, 225000, 100000]
+      : [900000, 420000, 165000, 90000]
+  )[level]
+  enc.maxFramerate = (display ? [15, 9, 5, 3] : [24, 18, 10, 5])[level]
+  enc.scaleResolutionDownBy = (display ? [1, 1, 1.5, 2] : [1, 1.5, 2, 2])[level]
+  await sender.setParameters(params)
+  link.applied = level
+  link.source = sender.track
+}

@@ -170,6 +170,15 @@ async fn main() -> anyhow::Result<()> {
                 )
             }),
         )
+        .route(
+            "/quality.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../../web/quality.js"),
+                )
+            }),
+        )
         .route("/favicon.ico", get(|| async { StatusCode::NO_CONTENT }))
         .route("/health", get(|| async { "ok" }))
         .route("/ready", get(|| async { "ok" }))

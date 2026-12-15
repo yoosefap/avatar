@@ -1,27 +1,43 @@
 import { spawn } from 'node:child_process'
 import { setTimeout as wait } from 'node:timers/promises'
+import { mkdirSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { once } from 'node:events'
+
+mkdirSync('.lab', { recursive: true })
 const echo = process.argv.includes('--echo')
 const exe = process.argv.includes('--release') ? 'release' : 'debug'
+const reservation = createServer()
+reservation.listen(echo ? 8098 : 0, '127.0.0.1')
+await once(reservation, 'listening')
+const port = reservation.address().port
+reservation.close()
+await once(reservation, 'close')
+const env = { ...process.env }
+for (const k of Object.keys(env)) if (k.startsWith('RTC_')) delete env[k]
+env.RTC_PORT = String(port)
+process.env.AVATAR_TEST_BASE = 'http://127.0.0.1:' + port
 const server = spawn(
   'target/' + exe + '/' + (echo ? 'examples/echo' : 'avatar-server'),
   [],
-  {
-    windowsHide: true,
-    stdio: 'inherit',
-    env: { ...process.env, RTC_PORT: '8097' },
-  },
+  { windowsHide: true, stdio: 'inherit', env },
 )
 try {
+  let ready = false
   for (let i = 0; i < 80; i++) {
     if (server.exitCode !== null) throw Error('server exited')
     try {
-      if (
-        (await fetch('http://127.0.0.1:' + (echo ? '8098' : '8097/health'))).ok
+      const response = await fetch(
+        process.env.AVATAR_TEST_BASE + (echo ? '/' : '/health'),
       )
+      if (response.ok) {
+        ready = true
         break
+      }
     } catch {}
     await wait(100)
   }
+  if (!ready || server.exitCode !== null) throw Error('server not ready')
   await import(
     echo
       ? '../experiments/browser-interoperability/echo.mjs'

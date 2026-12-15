@@ -1,7 +1,7 @@
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { setTimeout as wait } from 'node:timers/promises'
-const base = 'http://127.0.0.1:8097'
+const base = process.env.AVATAR_TEST_BASE
 const b = await chromium.launch({
   channel: process.env.BROWSER || 'chrome',
   args: [
@@ -113,6 +113,55 @@ try {
   const a = await join('A')
   const guest = await join('B', a.url())
   await check([a, guest], 2)
+  // Trigger the failure handler once. Both browsers and the SFU still do real ICE.
+  await guest.evaluate(() => {
+    const pc = peers[0]
+    window.oldIce = pc.localDescription.sdp.match(/a=ice-ufrag:(.+)/)[1]
+    Object.defineProperty(pc, 'connectionState', {
+      configurable: true,
+      value: 'failed',
+    })
+    pc.dispatchEvent(new Event('connectionstatechange'))
+    setTimeout(() => delete pc.connectionState, 300)
+  })
+  await guest.waitForFunction(
+    () =>
+      peers[0].localDescription.sdp.match(/a=ice-ufrag:(.+)/)[1] !== oldIce &&
+      peers[0].signalingState === 'stable' &&
+      peers[0].connectionState === 'connected',
+  )
+  await wait(1500)
+  await check([a, guest], 2)
+  assert.equal(await guest.evaluate(() => peers.length), 2)
+  console.log('ICE restart OK')
+  const encoding = () =>
+    peers[0]
+      .getSenders()
+      .find((s) => s.track?.kind === 'video')
+      .getParameters().encodings[0]
+  await a.selectOption('#budget', '2')
+  await a.waitForFunction(
+    () =>
+      peers[0]
+        .getSenders()
+        .find((s) => s.track?.kind === 'video')
+        .getParameters().encodings[0].maxBitrate === 165000,
+  )
+  assert.equal((await a.evaluate(encoding)).maxFramerate, 10)
+  await a.selectOption('#budget', '3')
+  await a.waitForFunction(
+    () =>
+      !peers[0]
+        .getSenders()
+        .find((s) => s.track?.kind === 'video')
+        .getParameters().encodings[0].active,
+  )
+  const audioBefore = (await stats(a))[1].packets
+  await wait(800)
+  assert((await stats(a))[1].packets > audioBefore)
+  await a.selectOption('#budget', '0')
+  await check([a, guest], 2)
+  console.log('rate limits and audio priority OK')
   const c = await join('C', a.url())
   await check([a, guest, c], 3)
   await a.screenshot({ path: '.lab/call.png' })
