@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import {
   b,
   base,
@@ -15,6 +16,7 @@ try {
   await lobby.goto(base)
   await lobby.screenshot({ path: '.lab/home.png' })
   await lobby.setViewportSize({ width: 375, height: 720 })
+  await lobby.screenshot({ path: '.lab/mobile.png', fullPage: true })
   assert(
     await lobby.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -24,6 +26,24 @@ try {
   const a = await join('A')
   const guest = await join('B', a.url())
   await check([a, guest], 2)
+  assert(await guest.locator('#record').isHidden())
+  a.once('dialog', (d) => d.accept())
+  await a.click('#record')
+  await guest.waitForSelector('#acceptRecord')
+  assert(await a.locator('header .live').isHidden())
+  await guest.click('#acceptRecord')
+  await guest.waitForSelector('header .live')
+  await wait(2400)
+  const download = a.waitForEvent('download')
+  await guest.click('#denyRecord')
+  const bytes = await readFile(await (await download).path())
+  assert(bytes.length > 4096)
+  assert(
+    bytes.includes(Buffer.from('V_VP8')) &&
+      bytes.includes(Buffer.from('A_OPUS')),
+  )
+  await guest.waitForSelector('header .live', { state: 'hidden' })
+  console.log('Recording has VP8 and Opus tracks')
   // Trigger the failure handler once. Both browsers and the SFU still do real ICE.
   await guest.evaluate(() => {
     const pc = peers[0]

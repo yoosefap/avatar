@@ -10,3 +10,7 @@
 [0017 · Receiver feedback and diagnostics](0017-field-quality.md)
 
 [0018 · Network handover](0018-network-handover.md)
+
+[0019 · Vue and local recording](0019-web-and-recording.md)
+
+[0020 · Private Coturn](0020-private-coturn.md)

@@ -173,14 +173,14 @@ async fn main() -> anyhow::Result<()> {
     let router = Router::new()
         .route(
             "/",
-            get(|| async { Html(include_str!("../../web/index.html")) }),
+            get(|| async { Html(include_str!("../../web/dist/index.html")) }),
         )
         .route(
             "/app.js",
             get(|| async {
                 (
                     [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-                    include_str!("../../web/app.js"),
+                    include_str!("../../web/dist/app.js"),
                 )
             }),
         )
@@ -189,34 +189,25 @@ async fn main() -> anyhow::Result<()> {
             get(|| async {
                 (
                     [(header::CONTENT_TYPE, "text/css")],
-                    include_str!("../../web/app.css"),
+                    include_str!("../../web/dist/app.css"),
                 )
             }),
         )
         .route(
-            "/field.js",
+            "/arabic.woff2",
             get(|| async {
                 (
-                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-                    include_str!("../../web/field.js"),
+                    [(header::CONTENT_TYPE, "font/woff2")],
+                    include_bytes!("../../web/dist/arabic.woff2").as_slice(),
                 )
             }),
         )
         .route(
-            "/quality.js",
+            "/latin.woff2",
             get(|| async {
                 (
-                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-                    include_str!("../../web/quality.js"),
-                )
-            }),
-        )
-        .route(
-            "/direct.js",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-                    include_str!("../../web/direct.js"),
+                    [(header::CONTENT_TYPE, "font/woff2")],
+                    include_bytes!("../../web/dist/latin.woff2").as_slice(),
                 )
             }),
         )

@@ -15,6 +15,8 @@ pub struct Member<F> {
     pub host: bool,
     pub hand: bool,
     pub allowed: bool,
+    pub recording: bool,
+    pub consent: bool,
     pub sharing: bool,
     #[serde(skip)]
     pub feed: Arc<F>,
@@ -78,6 +80,7 @@ impl<F: Publication> Room<F> {
             return Err("name");
         }
         let allowed = host || !self.classroom;
+        self.clear_recording();
         self.members.insert(
             uid.into(),
             Member {
@@ -85,6 +88,8 @@ impl<F: Publication> Room<F> {
                 host,
                 allowed,
                 hand: false,
+                recording: false,
+                consent: false,
                 sharing: false,
                 feed: F::new(allowed),
                 tx,
@@ -98,6 +103,7 @@ impl<F: Publication> Room<F> {
     }
     pub fn remove(&mut self, uid: &str) {
         if let Some(m) = self.members.remove(uid) {
+            self.clear_recording();
             m.feed.permit(false);
             if let Some(third) = self.route.pending() {
                 if third == uid {
@@ -110,6 +116,12 @@ impl<F: Publication> Room<F> {
                 self.empty_since = Instant::now();
             }
             self.snapshot();
+        }
+    }
+    fn clear_recording(&mut self) {
+        for member in self.members.values_mut() {
+            member.recording = false;
+            member.consent = false;
         }
     }
     fn broadcast(&self, value: Value) {
@@ -163,6 +175,7 @@ impl<F: Publication> Room<F> {
             }
             _ => {}
         }
+        let requested = self.members.values().any(|m| m.recording);
         let me = self.members.get_mut(uid).ok_or("gone")?;
         match action {
             Action::Chat { text } if !text.trim().is_empty() && text.len() <= 2000 => {
@@ -171,6 +184,13 @@ impl<F: Publication> Room<F> {
                 return Ok(());
             }
             Action::Hand { on } => me.hand = on,
+            Action::Record { on: true } if me.host && !requested => {
+                me.recording = true;
+                me.consent = true;
+            }
+            Action::Record { on: false } if me.recording => self.clear_recording(),
+            Action::Consent { on: true } if requested => me.consent = true,
+            Action::Consent { on: false } if requested => self.clear_recording(),
             Action::Share { on } if me.allowed => me.sharing = on,
             Action::Lock { on } if me.host => self.locked = on,
             Action::Permit { target, on } if me.host && self.route.is_sfu() => {
@@ -229,6 +249,18 @@ mod tests {
         r.join("h", "t", &owner, tx.clone()).unwrap();
         r.join("g", "s", "", tx.clone()).unwrap();
         assert!(!r.members["g"].feed.0.load(Relaxed));
+        assert!(r.apply("g", Action::Record { on: true }).is_err());
+        r.apply("h", Action::Record { on: true }).unwrap();
+        assert!(r.members["h"].recording);
+        assert!(!r.members["g"].consent);
+        r.apply("g", Action::Consent { on: true }).unwrap();
+        assert!(r.members.values().all(|m| m.consent));
+        r.apply("g", Action::Consent { on: false }).unwrap();
+        assert!(!r.members["h"].recording);
+        r.apply("h", Action::Record { on: true }).unwrap();
+        assert!(!r.members["g"].consent);
+        r.apply("h", Action::Record { on: false }).unwrap();
+        assert!(!r.members["h"].recording);
         assert!(r.apply("g", Action::Lock { on: true }).is_err());
         assert!(r.apply("g", Action::Kick { target: "h".into() }).is_err());
         r.apply("h", Action::Lock { on: true }).unwrap();

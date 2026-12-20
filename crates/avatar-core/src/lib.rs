@@ -73,6 +73,12 @@ pub enum Action {
     Lock {
         on: bool,
     },
+    Record {
+        on: bool,
+    },
+    Consent {
+        on: bool,
+    },
     Share {
         on: bool,
     },

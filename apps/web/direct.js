@@ -108,8 +108,8 @@ export function directLink({
         failed()
     }, timeout)
   }
-  link.restart = async (resume = false) => {
-    if (closed || !pc.remoteDescription) return
+  link.restart = async (resume = false, requested = false) => {
+    if (closed || (!resume && !requested && !pc.remoteDescription)) return
     if (!resume && (recovering || performance.now() - lastRestart < 2500))
       return
     lastRestart = performance.now()
@@ -117,9 +117,10 @@ export function directLink({
     try {
       if (uid > target) send({ op: 'reice', target })
       else {
-        if (pc.signalingState === 'have-local-offer' && resume)
+        if (pc.signalingState === 'have-local-offer' && (resume || requested))
           await pc.setLocalDescription({ type: 'rollback' })
-        if (pc.signalingState === 'stable') await publish(false, true)
+        if (pc.signalingState === 'stable')
+          await publish(false, !!link.senders.audio)
       }
     } catch {
       if (!closed) failed()

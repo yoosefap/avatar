@@ -10,3 +10,5 @@
 [Two-device verification](testing/field.md) · [Receiver feedback](adr/0017-field-quality.md)
 
 [Network changes and external TURN](testing/handover.md) · [Session recovery](adr/0018-network-handover.md)
+
+[Vue and recording](adr/0019-web-and-recording.md) · [Local Coturn](adr/0020-private-coturn.md) · [Web licenses](web-licenses.txt)
