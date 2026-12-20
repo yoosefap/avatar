@@ -1,3 +1,4 @@
+import { observe } from './observe.mjs'
 import { chromium } from 'playwright-core'
 import { setTimeout as wait } from 'node:timers/promises'
 const base = process.env.AVATAR_TEST_BASE
@@ -24,24 +25,7 @@ async function join(
   p.on('console', (m) => {
     if (m.type() === 'error') console.error(name, m.text().slice(0, 130))
   })
-  await p.addInitScript(() => {
-    window.peers = []
-    const Socket = window.WebSocket
-    window.WebSocket = class extends Socket {
-      constructor(...a) {
-        super(...a)
-        window.signal = this
-      }
-    }
-    const Native = window.RTCPeerConnection
-    window.RTCPeerConnection = class extends Native {
-      constructor(...a) {
-        super(...a)
-        peers.push(this)
-      }
-    }
-    localStorage.lang = 'en'
-  })
+  await p.addInitScript(observe)
   if (rejectStage)
     await p.addInitScript(() => {
       const Native = window.RTCPeerConnection
@@ -114,4 +98,30 @@ async function check(pages, n) {
   }
   throw Error('media timeout')
 }
-export { b, base, metrics, join, stats, check, wait }
+async function handover(p, drop = true) {
+  await p.evaluate((disconnect) => {
+    window.beforeId = member
+    window.beforeLinks = peers.filter(
+      (pc) => pc.connectionState === 'connected',
+    )
+    window.beforeIce = beforeLinks.map(
+      (pc) => pc.localDescription.sdp.match(/a=ice-ufrag:(.+)/)[1],
+    )
+    window.resumed = null
+    if (disconnect) signal.close()
+    else window.dispatchEvent(new Event('online'))
+  }, drop)
+  await p.waitForFunction(
+    (disconnect) =>
+      (!disconnect || resumed === beforeId) &&
+      beforeLinks.length > 0 &&
+      beforeLinks.every(
+        (pc, i) =>
+          pc.signalingState === 'stable' &&
+          pc.connectionState === 'connected' &&
+          pc.localDescription.sdp.match(/a=ice-ufrag:(.+)/)[1] !== beforeIce[i],
+      ),
+    drop,
+  )
+}
+export { b, base, metrics, join, stats, check, wait, handover }

@@ -3,8 +3,13 @@ export function fieldLog() {
   const rows = []
   let previous = new WeakMap()
   let network
+  let resumes = 0
   return {
+    resumed() {
+      if (network) resumes++
+    },
     start(label) {
+      resumes = 0
       rows.length = 0
       previous = new WeakMap()
       network = label
@@ -18,6 +23,9 @@ export function fieldLog() {
       const now = Date.now()
       const row = {
         at: now,
+        resumes,
+        localRelay: 0,
+        remoteRelay: 0,
         self,
         peer: others.length === 1 ? others[0] : null,
         route: state.route,
@@ -42,6 +50,16 @@ export function fieldLog() {
         for (const s of stats.values()) {
           if (s.type === 'transport') {
             const pair = stats.get(s.selectedCandidatePairId)
+            if (
+              pair &&
+              stats.get(pair.localCandidateId)?.candidateType === 'relay'
+            )
+              row.localRelay++
+            if (
+              pair &&
+              stats.get(pair.remoteCandidateId)?.candidateType === 'relay'
+            )
+              row.remoteRelay++
             if (
               pair &&
               [pair.localCandidateId, pair.remoteCandidateId].some(

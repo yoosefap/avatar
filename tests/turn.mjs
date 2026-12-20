@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { relayHandover } from './relay-handover.mjs'
+import { observe } from './observe.mjs'
 import { chromium } from 'playwright-core'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
@@ -90,23 +92,13 @@ const server = launch(
     : 'target/debug/avatar-server',
 )
 let b
-async function open(url, name) {
+async function open(url, name, mode = 'sfu') {
   const p = await b.newPage()
   p.setDefaultTimeout(18000)
   p.on('pageerror', (e) => console.error(e.name))
-  await p.addInitScript(() => {
-    window.peers = []
-    const Native = RTCPeerConnection
-    window.RTCPeerConnection = class extends Native {
-      constructor(...args) {
-        super(...args)
-        peers.push(this)
-      }
-    }
-    localStorage.lang = 'en'
-  })
+  await p.addInitScript(observe)
   await p.goto(url)
-  if (url === base) await p.selectOption('#topology', 'sfu')
+  if (url === base) await p.selectOption('#topology', mode)
   await p.fill('#name', name)
   await p.click('#enter')
   await p.waitForSelector('#call:visible')
@@ -259,6 +251,42 @@ try {
     await p.click('#saveTest')
     await (await saved).saveAs('.lab/turn-side-' + i + '.json')
   }
+  await a.close()
+  await c.close()
+  const caller = await open(base, 'C', 'p2p')
+  const receiver = await open(caller.url(), 'D')
+  await relayHandover(caller, receiver)
+  // Simulate a restart with no fresh allocation while the old relay works.
+  const offerer =
+    (await caller.evaluate(() => peers[0].localDescription.type)) === 'offer'
+      ? caller
+      : receiver
+  await wait(2600)
+  await offerer.evaluate(() => {
+    const pc = peers[0]
+    window.rolledBack = false
+    Object.defineProperty(pc, 'localDescription', {
+      configurable: true,
+      get() {
+        return pc.pendingLocalDescription
+          ? { type: 'offer', sdp: '' }
+          : pc.currentLocalDescription
+      },
+    })
+    const apply = pc.setLocalDescription.bind(pc)
+    pc.setLocalDescription = async (value) => {
+      await apply(value)
+      if (value.type === 'rollback') {
+        delete pc.localDescription
+        window.rolledBack = true
+      }
+    }
+    window.dispatchEvent(new Event('online'))
+  })
+  await offerer.waitForFunction(
+    () => rolledBack && peers[0].signalingState === 'stable',
+  )
+  await relayHandover(caller, receiver)
 } finally {
   closing = true
   relay.kill()

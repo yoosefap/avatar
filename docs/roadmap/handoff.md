@@ -1,19 +1,19 @@
-# Avatar 0.4.0 · Field validation and weak links
+# Avatar 0.5.0 ? Recovery and TURN field trials
 
-[Previous report](phase4.md) · [Decision](../adr/0017-field-quality.md) · [Procedure](../testing/field.md)
+[Previous report](phase5.md) ? [Decision](../adr/0018-network-handover.md) ? [Procedure](../testing/handover.md)
 
-## Two physical endpoints
+## Two physical devices
 
-The operator used the computer and a mobile-data phone. A temporary HTTPS tunnel carried the phone web application and WebSocket signaling. The computer used loopback. The server accepted two members in a strict P2P room with public STUN and no TURN or SFU fallback. The operator confirmed audio and video in both directions. The temporary server and tunnel were stopped after both participants departed. No room invite or real diagnostic trace is committed.
+During the strict TURN/TCP pilot the operator could exchange chat but saw no video. The server recorded two signaling resumes and later zero members. No paired device traces were available. Count this as a failed video trial. Neither audio nor a successful physical handover was established. The earlier direct STUN call is separate evidence.
 
-This is qualitative device evidence from the development build before receiver feedback was added. Neither ISP identity nor packet-level metrics were measured independently. No claim about video freezes, relayed Internet media, carrier handover or sustained quality can be inferred from this call.
+## External relay
 
-## Local verification
+Two isolated Chrome pages on one Windows host used synthetic media and a temporary rstream evaluation relay over TCP. Both selected relay/relay pairs and received audio and decoded video. Multiple URL attempts had previously returned 486. Even with a single TCP URL the strict restart check timed out. A diagnostic run found a pending local offer after the signaling resume, allocation error 486 and continuing media over the old pair. This does not establish why the phone had no video.
 
-The changed direct browser test timed out when launched against the preceding binary during a rebuild. The matching 0.4 release passed the remote cap, continued audio, video return, migration and rollback checks. Cargo formatting, Clippy, nine Rust tests, documentation, debug and release builds, TLS validation and eight browser-side unit tests passed. The report comparator rejected a duplicate single-sided trace.
+After adding rollback for a candidate-less restart offer, the single-URL probe again observed 486. Both peers returned to stable signaling with selected relay pairs. Audio packet counts increased from 24/40 to 827/844 and decoded frames from 8/9 to 175/170 across the forced WebSocket interruption. This only demonstrates retention of a working path. The external test requiring fresh ICE credentials is still open. No real device capture, invitation, address or credential is included.
 
-## Next gate
+## Local checks and next gate
 
-Repeat paired capture on physical devices with the final receiver feedback, forced TURN via an external relay and a controlled Wi-Fi to cellular change. Check recovery after a tab resumes and compare loaded and unloaded audio concealment. Save reports only with consent. Quantify audio quality before adjusting thresholds further.
+Windows release tests exercised P2P, classroom and SFU recovery, automatic switching and fallback. The local UDP relay fixture verified fresh ICE credentials with increasing audio and video on both peers. A separate impairment run dropped 321 downstream datagrams, recovered Normal after 23.15 seconds and observed media 509 ms after lifting a 2.5 second outage. These are individual synthetic observations.
 
-[Local TURN evidence](../testing/network.md) includes the controlled 2.5-second outage, variable delay, packet loss and both exported lab reports analyzed offline.
+Repeat the strict test on an authorized relay with sufficient simultaneous allocations for overlapping generations. Require selected relay paths, two-way media before the switch, same identity and advancing media after Wi-Fi to cellular and back, with both redacted field reports. Keep relay-only mode throughout. Do not equate signaling resume with media recovery.

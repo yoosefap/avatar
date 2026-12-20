@@ -2,10 +2,14 @@
 use avatar_core::{Action, CAPACITY, Join, id};
 use avatar_sfu::{self as media, Counters, Feed};
 use avatar_transport::{self as transport, Peer};
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
 use tokio::sync::Mutex;
 pub type Room = avatar_room::Room<Feed>;
 pub type Rooms = Arc<Mutex<BTreeMap<String, Room>>>;
+type Resumes = Arc<Mutex<BTreeMap<(String, String), mpsc::Sender<WebSocket>>>>;
 #[derive(Clone, Default)]
 pub struct App {
     pub disable_p2p: bool,
@@ -13,6 +17,8 @@ pub struct App {
     pub create_key: Option<Arc<String>>,
     pub rooms: Rooms,
     pub stats: Arc<Counters>,
+    pub resumes: Resumes,
+    pub resumed: Arc<AtomicU64>,
 }
 use anyhow::{Context, Result, ensure};
 use axum::extract::ws::{Message, WebSocket};
@@ -89,6 +95,7 @@ impl Session {
         match action {
             Action::Leave => return Ok(false),
             Action::Pong => {}
+            Action::Probe => send(ws, json!({"op":"alive"})).await?,
             Action::Video { target, on } => {
                 if let Some(gate) = self.peers.get_mut(&target).and_then(|l| l.gate.as_mut()) {
                     timeout(Duration::from_secs(3), gate.set(on)).await??;
@@ -190,10 +197,16 @@ impl Session {
             self.close(&k).await;
         }
     }
-    async fn run(&mut self, ws: &mut WebSocket, mut rx: mpsc::Receiver<Value>) -> Result<()> {
+    async fn run(
+        &mut self,
+        mut ws: WebSocket,
+        mut rx: mpsc::Receiver<Value>,
+        token: Option<&str>,
+        mut replacements: mpsc::Receiver<WebSocket>,
+    ) -> Result<()> {
         send(
-            ws,
-            json!({"op":"joined","id":self.uid,"v":1,"ice":self.app.network.browser(&self.uid)?}),
+            &mut ws,
+            json!({"op":"joined","id":self.uid,"v":1,"resume":token,"ice":self.app.network.browser(&self.uid)?}),
         )
         .await?;
         let mut tick = tokio::time::interval(Duration::from_secs(10));
@@ -202,32 +215,64 @@ impl Session {
         let mut count = 0;
         let mut start = last;
         loop {
-            tokio::select! {
+            let replacement = tokio::select! {
+                socket=replacements.recv(), if token.is_some()=>socket,
                 msg = rx.recv() => {
                     let Some(msg) = msg.filter(|_| !rx.is_closed()) else {
-                        send(ws,json!({"op":"removed"})).await?;
+                        send(&mut ws,json!({"op":"removed"})).await?;
                         break
                     };
                     self.prune(&msg).await;
-                    send(ws,msg).await?;
+                    if send(&mut ws,msg).await.is_ok() {continue}
+                    None
                 }
                 _ = tick.tick() => {
                     ensure!(last.elapsed()<Duration::from_secs(45),"timeout");
                     if self.app.network.has_turn() && issued.elapsed()>=Duration::from_secs(1800) {
-                        send(ws,json!({"op":"ice","ice":self.app.network.browser(&self.uid)?})).await?;
+                        send(&mut ws,json!({"op":"ice","ice":self.app.network.browser(&self.uid)?})).await?;
                         issued=Instant::now();
                     }
-                    send(ws,json!({"op":"ping"})).await?;
+                    if send(&mut ws,json!({"op":"ping"})).await.is_ok(){continue}
+                    None
                 }
                 incoming = ws.recv() => {
-                    let Some(Ok(Message::Text(text)))=incoming else {break};
-                    last=Instant::now();
-                    if start.elapsed()>=Duration::from_secs(1){count=0;start=last;}
-                    count+=1;
-                    ensure!(count<=40,"rate");
-                    if !self.action(ws,&text).await? {break}
+                    if let Some(Ok(Message::Text(text)))=incoming {
+                        last=Instant::now();
+                        if start.elapsed()>=Duration::from_secs(1){count=0;start=last;}
+                        count+=1;
+                        ensure!(count<=40,"rate");
+                        if !self.action(&mut ws,&text).await? {break}
+                        continue
+                    }
+                    None
                 }
+            };
+            if token.is_none() {
+                break;
             }
+            // Hold the original session, including its SFU links and admission slot.
+            // A new socket may arrive before the old TCP connection detects loss.
+            drop(ws);
+            ws = match replacement {
+                Some(next) => next,
+                None => timeout(Duration::from_secs(25), replacements.recv())
+                    .await?
+                    .context("closed")?,
+            };
+            {
+                let rooms = self.app.rooms.lock().await;
+                let room = rooms.get(&self.room).context("expired")?;
+                ensure!(room.members.contains_key(&self.uid), "removed");
+                while rx.try_recv().is_ok() {}
+                room.snapshot();
+            }
+            last = Instant::now();
+            send(
+                &mut ws,
+                json!({"op":"resumed","id":self.uid,"ice":self.app.network.browser(&self.uid)?}),
+            )
+            .await?;
+            self.app.resumed.fetch_add(1, Ordering::Relaxed);
         }
         Ok(())
     }
@@ -236,6 +281,17 @@ pub async fn handle(mut ws: WebSocket, app: App) {
     let Ok(Some(Ok(Message::Text(text)))) = timeout(Duration::from_secs(8), ws.recv()).await else {
         return;
     };
+    if let Ok(request) = serde_json::from_str::<avatar_core::Resume>(&text) {
+        let key = (request.room, request.resume);
+        if request.v == 1
+            && let Some(tx) = app.resumes.lock().await.get(&key).cloned()
+        {
+            let _ = tx.try_send(ws);
+        } else {
+            let _ = send(&mut ws, json!({"op":"error","code":"resume_expired"})).await;
+        }
+        return;
+    }
     let Ok(join) = serde_json::from_str::<Join>(&text) else {
         return;
     };
@@ -278,7 +334,25 @@ pub async fn handle(mut ws: WebSocket, app: App) {
         uid,
         peers: BTreeMap::new(),
     };
-    let _ = session.run(&mut ws, rx).await;
+    let (tx, replacements) = mpsc::channel(1);
+    let token = join.resumable.then(id);
+    if let Some(key) = &token {
+        session
+            .app
+            .resumes
+            .lock()
+            .await
+            .insert((session.room.clone(), key.clone()), tx);
+    }
+    let _ = session.run(ws, rx, token.as_deref(), replacements).await;
+    if let Some(key) = token {
+        session
+            .app
+            .resumes
+            .lock()
+            .await
+            .remove(&(session.room.clone(), key));
+    }
     if let Some(r) = session.app.rooms.lock().await.get_mut(&session.room) {
         r.remove(&session.uid);
     }

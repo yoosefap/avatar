@@ -21,8 +21,20 @@ pub struct Network {
     pub media: Media,
     stun: Vec<String>,
     turn: Vec<String>,
-    secret: Option<hmac::Key>,
+    auth: Option<TurnAuth>,
     relay: bool,
+}
+enum TurnAuth {
+    Rest(hmac::Key),
+    Temporary {
+        username: String,
+        credential: String,
+        expires: u64,
+    },
+}
+
+fn unix_now() -> Result<u64> {
+    Ok(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs())
 }
 
 fn urls(raw: Option<String>, turn: bool) -> Result<Vec<String>> {
@@ -90,22 +102,48 @@ impl Network {
             .transpose()?;
         let stun = urls(get("RTC_STUN_URLS"), false)?;
         let turn = urls(get("RTC_TURN_URLS"), true)?;
-        let secret = get("RTC_TURN_SECRET");
-        ensure!(
-            turn.is_empty() == secret.is_none(),
-            "configure both RTC_TURN_URLS and RTC_TURN_SECRET"
-        );
+        let auth = match (
+            get("RTC_TURN_SECRET"),
+            get("RTC_TURN_USERNAME"),
+            get("RTC_TURN_CREDENTIAL"),
+            get("RTC_TURN_EXPIRES"),
+        ) {
+            (None, None, None, None) if turn.is_empty() => None,
+            (Some(key), None, None, None) if !turn.is_empty() => {
+                ensure!(
+                    key.len() >= 32 && key.bytes().all(|b| b.is_ascii_graphic()),
+                    "invalid TURN secret"
+                );
+                Some(TurnAuth::Rest(hmac::Key::new(
+                    hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY,
+                    key.as_bytes(),
+                )))
+            }
+            (None, Some(username), Some(credential), Some(expiry)) if !turn.is_empty() => {
+                let expires = expiry.parse::<u64>().context("invalid TURN expiry")?;
+                let now = unix_now()?;
+                ensure!(
+                    expires > now
+                        && expires <= now + 3600
+                        && [&username, &credential]
+                            .iter()
+                            .all(|s| (1..=512).contains(&s.len())
+                                && s.bytes().all(|b| b.is_ascii_graphic())),
+                    "invalid temporary TURN configuration"
+                );
+                Some(TurnAuth::Temporary {
+                    username,
+                    credential,
+                    expires,
+                })
+            }
+            _ => anyhow::bail!("TURN requires URLs and exactly one complete authentication method"),
+        };
         let relay = match get("RTC_ICE_POLICY").as_deref() {
             None | Some("all") => false,
             Some("relay") if !turn.is_empty() => true,
             _ => anyhow::bail!("ICE policy must be all or relay with TURN"),
         };
-        if let Some(key) = &secret {
-            ensure!(
-                key.len() >= 32 && key.bytes().all(|b| b.is_ascii_graphic()),
-                "TURN secret must contain at least 32 ASCII characters"
-            );
-        }
         Ok(Self {
             media: Media {
                 interface,
@@ -115,29 +153,36 @@ impl Network {
             stun,
             turn,
             relay,
-            secret: secret
-                .map(|s| hmac::Key::new(hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY, s.as_bytes())),
+            auth,
         })
     }
     pub fn has_turn(&self) -> bool {
-        self.secret.is_some()
+        self.auth.is_some()
     }
     pub fn browser(&self, participant: &str) -> Result<Value> {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
-        Ok(self.credentials(participant, now))
+        self.credentials(participant, unix_now()?)
     }
-    fn credentials(&self, participant: &str, now: u64) -> Value {
+    fn credentials(&self, participant: &str, now: u64) -> Result<Value> {
         let mut servers = vec![];
         if !self.stun.is_empty() && !self.relay {
             servers.push(json!({"urls":self.stun}));
         }
-        if let Some(key) = &self.secret {
+        if let Some(TurnAuth::Rest(key)) = &self.auth {
             // Coturn TURN REST authentication uses HMAC-SHA1 over the expiring username.
             let username = format!("{}:{participant}", now + 3600);
             let credential = STANDARD.encode(hmac::sign(key, username.as_bytes()).as_ref());
             servers.push(json!({"urls":self.turn,"username":username,"credential":credential}));
         }
-        json!({"iceServers":servers,"iceTransportPolicy":if self.relay{"relay"}else{"all"}})
+        if let Some(TurnAuth::Temporary {
+            username,
+            credential,
+            expires,
+        }) = &self.auth
+        {
+            ensure!(now < *expires, "temporary TURN credentials expired");
+            servers.push(json!({"urls":self.turn,"username":username,"credential":credential}));
+        }
+        Ok(json!({"iceServers":servers,"iceTransportPolicy":if self.relay{"relay"}else{"all"}}))
     }
 }
 #[cfg(test)]
@@ -183,13 +228,34 @@ mod tests {
             true,
         )
         .unwrap();
-        let a = n.credentials("a", 10);
+        let a = n.credentials("a", 10).unwrap();
         assert_eq!(a["iceServers"][0]["username"], "3610:a");
         assert_ne!(
             a["iceServers"][0]["credential"],
-            n.credentials("b", 10)["iceServers"][0]["credential"]
+            n.credentials("b", 10).unwrap()["iceServers"][0]["credential"]
         );
         assert!(!a.to_string().contains(&key));
         assert_eq!(a["iceTransportPolicy"], "relay");
+    }
+    #[test]
+    fn temporary_access_expires_without_direct_fallback() {
+        let exp = unix_now().unwrap() + 300;
+        let expiry = exp.to_string();
+        let mut settings = vec![
+            ("RTC_TURN_URLS", "turn:relay.example:3478"),
+            ("RTC_TURN_USERNAME", "guest"),
+            ("RTC_TURN_CREDENTIAL", "fixture"),
+            ("RTC_ICE_POLICY", "relay"),
+        ];
+        assert!(parse(&settings, false).is_err());
+        settings.push(("RTC_TURN_EXPIRES", &expiry));
+        let n = parse(&settings, false).unwrap();
+        assert_eq!(
+            n.credentials("a", exp - 1).unwrap()["iceTransportPolicy"],
+            "relay"
+        );
+        assert!(n.credentials("a", exp).is_err());
+        settings.push(("RTC_TURN_SECRET", "x"));
+        assert!(parse(&settings, false).is_err());
     }
 }

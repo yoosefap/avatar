@@ -12,3 +12,6 @@ experiments/*/target/
 *.pfx
 
 avatar-field-*.json
+
+turn-credentials*.json
+avatar-relay*.json

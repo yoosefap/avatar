@@ -27,11 +27,25 @@ pub struct Join {
     #[serde(default)]
     pub owner: String,
     pub v: u8,
+    #[serde(default)]
+    pub resumable: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Resume {
+    pub v: u8,
+    pub room: String,
+    pub resume: String,
 }
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
+    Probe,
+    Reice {
+        target: String,
+    },
     ReceiveLimit {
         target: String,
         level: u8,

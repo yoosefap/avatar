@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict'
-import { b, base, metrics, join, stats, check, wait } from './browser.mjs'
+import {
+  b,
+  base,
+  metrics,
+  join,
+  stats,
+  check,
+  wait,
+  handover,
+} from './browser.mjs'
 try {
   console.log(b.version())
   const lobby = await b.newPage({ viewport: { width: 1180, height: 760 } })
@@ -89,14 +98,11 @@ try {
     .click()
   await guest.waitForSelector('#call', { state: 'hidden' })
   await check([a, c], 2)
-  await c.evaluate(() => signal.close())
-  await c.waitForFunction(
-    () =>
-      peers.length >= 5 &&
-      peers.filter((p) => p.connectionState === 'connected').length === 2,
-  )
+  await handover(c)
   await check([a, c], 2)
   console.log('reconnection OK')
+  await a.click('#leave')
+  await c.click('#leave')
   await a.close()
   await c.close()
   await wait(1000)

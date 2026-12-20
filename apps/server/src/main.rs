@@ -72,8 +72,9 @@ async fn metrics(State(app): State<App>, headers: axum::http::HeaderMap) -> Resp
     let rooms = app.rooms.lock().await;
     let count: usize = rooms.values().map(|r| r.members.len()).sum();
     format!(
-        "rtc_rooms {}\nrtc_members {count}\nrtc_ingress_packets_total {}\nrtc_ingress_payload_bytes_total {}\nrtc_write_errors_total {}\n",
+        "rtc_rooms {}\nrtc_members {count}\nrtc_session_resumes_total {}\nrtc_ingress_packets_total {}\nrtc_ingress_payload_bytes_total {}\nrtc_write_errors_total {}\n",
         rooms.len(),
+        app.resumed.load(Relaxed),
         app.stats.packets.load(Relaxed),
         app.stats.bytes.load(Relaxed),
         app.stats.errors.load(Relaxed)

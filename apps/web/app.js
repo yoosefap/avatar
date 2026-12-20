@@ -1,6 +1,11 @@
 import { directLink } from './direct.js'
 import { fieldLog } from './field.js'
 let direct, transitionTimer, readyEpoch
+let resumeToken,
+  reconnectTimer,
+  probeTimer,
+  changeTimer,
+  lastSignal = 0
 import { measure, applySender, nextLevel } from './quality.js'
 const $ = (id) => document.getElementById(id)
 const english = localStorage.lang === 'en'
@@ -290,7 +295,12 @@ function closeDirect() {
 }
 function directFailed(link) {
   if (direct !== link || state?.route !== 'p2p') return
+  if (ws?.readyState !== WebSocket.OPEN) return
   if (state.mode === 'auto') send({ op: 'fallback', target: link.target })
+  else if (link.quota)
+    note(t('سهمیهٔ رله پر است (۴۸۶)', 'TURN allocation quota reached (486)'))
+  else if (ice.iceTransportPolicy === 'relay')
+    note(t('مسیر رسانه از رله برقرار نشد', 'TURN media path unavailable'))
   else note(t('ارتباط مستقیم برقرار نشد', 'Direct connection failed'))
 }
 async function checkStage(epoch) {
@@ -540,6 +550,14 @@ const errors = {
 }
 async function receive(m) {
   switch (m.op) {
+    case 'alive':
+      clearTimeout(probeTimer)
+      probeTimer = null
+      break
+    case 'reice':
+      if (state?.route === 'p2p' && direct?.target === m.from)
+        await direct.restart()
+      break
     case 'receive_limit':
       if (direct?.target === m.from && state?.route === 'p2p') {
         direct.remoteLevel = m.level
@@ -555,12 +573,21 @@ async function receive(m) {
     case 'ping':
       send({ op: 'pong' })
       break
+    case 'resumed':
     case 'ice':
       ice = m.ice
-      direct?.pc.setConfiguration(ice)
+      direct?.pc.setConfiguration({ ...ice, bundlePolicy: 'max-bundle' })
       for (const { pc } of links.values()) pc.setConfiguration(ice)
+      if (m.op === 'resumed') {
+        if (m.id !== uid) return finish(errors.denied)
+        retry = 0
+        field.resumed()
+        note(t('ارتباط با اتاق بازیابی شد', 'Session resumed'))
+        repairPaths(true)
+      }
       break
     case 'joined':
+      resumeToken = m.resume
       ice = m.ice || {}
       uid = m.id
       $('lobby').hidden = true
@@ -625,6 +652,14 @@ async function receive(m) {
       finish(t('حضور شما پایان یافت', 'Session ended'))
       break
     case 'error':
+      if (m.code === 'resume_expired') {
+        resumeToken = null
+        reset()
+        display?.stop()
+        display = null
+        ws.close()
+        return
+      }
       if (state?.route === 'switching' && m.code === 'negotiation') {
         send({ op: 'abort', epoch: state.epoch })
         break
@@ -647,6 +682,10 @@ function reset() {
   focus = ''
 }
 function finish(msg) {
+  clearTimeout(reconnectTimer)
+  clearTimeout(changeTimer)
+  clearTimeout(probeTimer)
+  resumeToken = null
   if ($('field').open) $('field').close()
   field.stop()
   stopped = true
@@ -662,33 +701,113 @@ function finish(msg) {
   $('enter').textContent = t('بازگشت به خانه', 'Back to home')
   note(msg)
 }
+function repairPaths(resumed = false) {
+  if (state?.route === 'p2p') direct?.restart(resumed)
+  if (state?.route === 'sfu') {
+    for (const [id, link] of links) {
+      if (resumed && link.restarting) {
+        clearTimeout(link.timer)
+        link.restarting = link.answered = false
+        if (link.pc.signalingState === 'have-local-offer') {
+          link.pc
+            .setLocalDescription({ type: 'rollback' })
+            .then(() => recover(id, link, true))
+            .catch(() => {
+              if (links.get(id) === link) ws.close()
+            })
+          continue
+        }
+      }
+      if (!link.restarting && link.pc.signalingState === 'stable')
+        recover(id, link, true)
+    }
+  }
+}
+function checkPath(changed) {
+  if (stopped || !uid || !resumeToken) return
+  clearTimeout(changeTimer)
+  changeTimer = setTimeout(() => {
+    if (stopped || !uid) return
+    if (ws.readyState === WebSocket.CLOSED) return join()
+    if (ws.readyState !== WebSocket.OPEN) return
+    if (!probeTimer) {
+      send({ op: 'probe' })
+      probeTimer = setTimeout(() => join(), 3500)
+    }
+    if (changed) repairPaths()
+  }, 750)
+}
+let networkType = navigator.connection?.type
+window.addEventListener('online', () => checkPath(true))
+navigator.connection?.addEventListener('change', () => {
+  const type = navigator.connection.type
+  checkPath(!!type && type !== networkType)
+  networkType = type
+})
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) checkPath(false)
+})
+window.addEventListener('pagehide', (e) => {
+  if (!e.persisted) send({ op: 'leave' })
+})
 function join() {
+  if (stopped) return
+  clearTimeout(reconnectTimer)
+  clearTimeout(probeTimer)
+  probeTimer = null
+  const previous = ws
   note(t('در حال اتصال…', 'Connecting…'))
   const sock = (ws = new WebSocket(
     (location.protocol === 'https:' ? 'wss://' : 'ws://') +
       location.host +
       '/ws/v1/signaling',
   ))
-  sock.onopen = () => send({ v: 1, room, owner, name: $('name').value.trim() })
+  previous?.close()
+  const deadline = setTimeout(() => {
+    if (ws === sock) {
+      sock.close()
+      lost()
+    }
+  }, 8000)
+  sock.onopen = () => {
+    if (sock !== ws || stopped) return sock.close()
+    send(
+      resumeToken
+        ? { v: 1, room, resume: resumeToken }
+        : { v: 1, room, owner, name: $('name').value.trim(), resumable: true },
+    )
+  }
   let chain = Promise.resolve()
   sock.onmessage = (e) => {
+    clearTimeout(deadline)
+    if (ws === sock) lastSignal = performance.now()
     chain = chain
       .then(() => {
         if (sock === ws && !stopped) return receive(JSON.parse(e.data))
       })
       .catch(() => sock.close())
   }
-  sock.onclose = () => {
+  function lost() {
+    clearTimeout(deadline)
     if (stopped || ws !== sock) return
-    reset()
-    display?.stop()
-    display = null
-    if (retry++ >= 3) return finish(t('اتصال قطع شد', 'Disconnected'))
+    sock.onclose = null
+    clearTimeout(probeTimer)
+    probeTimer = null
+    if (!resumeToken) {
+      reset()
+      display?.stop()
+      display = null
+    }
+    if (retry++ >= 8) return finish(t('اتصال قطع شد', 'Disconnected'))
     note(t('اتصال مجدد…', 'Reconnecting…'))
-    setTimeout(() => {
-      if (!stopped) join()
-    }, 1000 * retry)
+    reconnectTimer = setTimeout(
+      () => {
+        if (!stopped) join()
+      },
+      Math.min(500 * 2 ** (retry - 1), 5000),
+    )
   }
+  sock.onclose = lost
 }
 $('start').onsubmit = async (e) => {
   e.preventDefault()
@@ -764,11 +883,12 @@ $('chat').onsubmit = (e) => {
   send({ op: 'chat', text: $('text').value })
   $('text').value = ''
 }
-async function recover(target, link) {
+async function recover(target, link, force = false) {
   const { pc } = link
   if (links.get(target) !== link) return
+  clearTimeout(link.timer)
   link.timer = null
-  if (pc.connectionState === 'connected') return
+  if (pc.connectionState === 'connected' && !force) return
   if (link.restarting || pc.signalingState !== 'stable') return ws.close()
   link.restarting = true
   note(t('تلاش برای بازیابی رسانه…', 'Restarting ICE…'))
@@ -908,6 +1028,12 @@ async function monitor() {
 }
 async function schedule() {
   try {
+    if (
+      uid &&
+      ws?.readyState === WebSocket.OPEN &&
+      performance.now() - lastSignal > 16000
+    )
+      checkPath(false)
     if (uid) await monitor()
   } catch {
     if (uid) note(t('آمار شبکه در دسترس نیست', 'Network stats unavailable'))

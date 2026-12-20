@@ -126,6 +126,15 @@ impl<F: Publication> Room<F> {
         }
         match &action {
             Action::Direct { target, kind, sdp } => return self.direct(uid, target, kind, sdp),
+            Action::Reice { target } if self.route.is_direct() && target.as_str() < uid => {
+                return self
+                    .members
+                    .get(target)
+                    .ok_or("denied")?
+                    .tx
+                    .try_send(json!({"op":"reice","from":uid}))
+                    .map_err(|_| "busy");
+            }
             Action::ReceiveLimit { target, level }
                 if self.route.is_direct() && target != uid && *level <= 3 =>
             {

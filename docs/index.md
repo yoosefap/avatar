@@ -8,3 +8,5 @@
 [0006 · Hybrid meetings](adr/0006-hybrid-p2p-sfu.md)
 
 [Two-device verification](testing/field.md) · [Receiver feedback](adr/0017-field-quality.md)
+
+[Network changes and external TURN](testing/handover.md) · [Session recovery](adr/0018-network-handover.md)

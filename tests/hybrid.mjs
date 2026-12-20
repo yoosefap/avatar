@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict'
-import { b, base, metrics, join, stats, check, wait } from './browser.mjs'
+import {
+  b,
+  base,
+  metrics,
+  join,
+  stats,
+  check,
+  wait,
+  handover,
+} from './browser.mjs'
 async function route(p, value) {
   await p.waitForFunction(
     (v) => document.querySelector('#route').textContent === v,
@@ -40,6 +49,38 @@ try {
     await route(a, 'P2P')
     console.log(mode, 'direct without SFU ingress OK')
     if (mode === 'p2p') {
+      // Even knowing the invitation and a public participant ID cannot resume a session.
+      assert.equal(
+        await a.evaluate(async () => {
+          const current = signal
+          const probe = new WebSocket(current.url)
+          window.signal = current
+          const reply = new Promise((resolve, reject) => {
+            probe.onmessage = ({ data }) => resolve(JSON.parse(data).code)
+            probe.onclose = () => reject(Error('resume check closed'))
+          })
+          probe.onopen = () =>
+            probe.send(
+              JSON.stringify({
+                v: 1,
+                room: location.hash.slice(1),
+                resume: member,
+              }),
+            )
+          return reply
+        }),
+        'resume_expired',
+      )
+      await a.click('#lock')
+      await a.getByText('Unlock', { exact: true }).waitFor()
+      await handover(g)
+      await direct([a, g])
+      assert.match(await metrics(), /rtc_session_resumes_total 1\b/)
+      await wait(2600)
+      await handover(a, false)
+      await direct([a, g])
+      assert.equal(await ingress(), before)
+      console.log('P2P session resume and ICE handover OK')
       await a.selectOption('#budget', '3')
       await g.waitForFunction(() => {
         const encoding = (kind) =>
@@ -92,6 +133,7 @@ try {
     }
     await a.click('#share')
     await check([a, g, third], 3)
+    await third.click('#leave')
     await third.close()
     await check([a, g], 2)
     await route(a, 'SFU')
@@ -102,6 +144,12 @@ try {
   const d = await join('D', base, false, 'auto')
   const e = await join('E', d.url())
   await direct([d, e])
+  for (const p of [d, e])
+    await p.evaluate(() => {
+      peers[0].createOffer = async () => {
+        throw Error('restart unavailable')
+      }
+    })
   await d.evaluate(() => {
     const pc = peers[0]
     Object.defineProperty(pc, 'connectionState', {

@@ -65,7 +65,9 @@ export function measure(link, stats, up) {
     if (s.type === 'transport' && s.selectedCandidatePairId) {
       const pair = stats.get(s.selectedCandidatePairId)
       if (!pair) continue
-      sample.relay = stats.get(pair.localCandidateId)?.candidateType === 'relay'
+      sample.relay = [pair.localCandidateId, pair.remoteCandidateId].some(
+        (id) => stats.get(id)?.candidateType === 'relay',
+      )
       sample.rtt = pair.currentRoundTripTime || 0
       if (up && link.applied !== 3 && pair.availableOutgoingBitrate > 0)
         sample.available = pair.availableOutgoingBitrate

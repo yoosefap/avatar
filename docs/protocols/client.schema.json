@@ -19,6 +19,9 @@
         "owner": {
           "type": "string",
           "maxLength": 32
+        },
+        "resumable": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -364,6 +367,57 @@
         "op",
         "target",
         "level"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "room": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "resume": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        }
+      },
+      "required": [
+        "v",
+        "room",
+        "resume"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "op": {
+          "const": "reice"
+        },
+        "target": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        }
+      },
+      "required": [
+        "op",
+        "target"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "op": {
+          "const": "probe"
+        }
+      },
+      "required": [
+        "op"
       ],
       "additionalProperties": false
     }
