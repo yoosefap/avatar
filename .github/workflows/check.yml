@@ -15,10 +15,12 @@ jobs:
       - run: ./tests/tls.ps1
       - run: cargo build --release --locked
       - run: npm ci --ignore-scripts
-      - run: node --test tests/quality.mjs
+      - run: node --test tests/quality.mjs tests/field.mjs
+      - run: cargo build --locked --example compare
       - run: cargo build --locked --example relay
         id: fixture
       - run: node tests/turn.mjs --release
+      - run: ./target/debug/examples/compare.exe .lab/turn-side-0.json .lab/turn-side-1.json
       - run: node scripts/run-test.mjs --release
         if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
       - run: node scripts/run-test.mjs --release --hybrid

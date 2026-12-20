@@ -193,6 +193,15 @@ async fn main() -> anyhow::Result<()> {
             }),
         )
         .route(
+            "/field.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../../web/field.js"),
+                )
+            }),
+        )
+        .route(
             "/quality.js",
             get(|| async {
                 (

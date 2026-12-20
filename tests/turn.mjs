@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { randomBytes } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { networkInterfaces } from 'node:os'
 import { createSocket } from 'node:dgram'
 import { setTimeout as wait } from 'node:timers/promises'
 
+mkdirSync('.lab', { recursive: true })
 const media =
   process.env.AVATAR_TEST_IP ||
   Object.values(networkInterfaces())
@@ -37,6 +39,10 @@ const loop = '127.0.0.1'
 const proxy = createSocket('udp4')
 const routes = new Map()
 let loss = 0,
+  closing = false,
+  delay = false,
+  delayed = 0,
+  pending = 0,
   dropped = 0,
   total = 0
 proxy.on('message', (data, src) => {
@@ -48,9 +54,24 @@ proxy.on('message', (data, src) => {
     upstream.on('message', (msg, peer) => {
       if (peer.port !== 13478 || peer.address !== loop) return
       // Drop only TURN ChannelData, leaving allocation and permission messages untouched.
-      if ((msg[0] & 0xc0) === 0x40 && ++total % loss === 0) {
-        dropped++
-        return
+      if ((msg[0] & 0xc0) === 0x40) {
+        if (++total % loss === 0) {
+          dropped++
+          return
+        }
+        if (delay) {
+          if (pending >= 1024) return
+          pending++
+          delayed++
+          setTimeout(
+            () => {
+              pending--
+              if (!closing) proxy.send(msg, src.port, media)
+            },
+            70 + (total % 5) * 5,
+          )
+          return
+        }
       }
       proxy.send(msg, src.port, media)
     })
@@ -140,6 +161,11 @@ try {
   })
   const a = await open(base, 'A'),
     c = await open(a.url(), 'B')
+  for (const p of [a, c]) {
+    await p.click('#diagnose')
+    await p.selectOption('#network', 'lab')
+    await p.click('#beginTest')
+  }
   const read = () => Promise.all([a, c].map(sample))
   for (let i = 0; i < 30; i++) {
     await wait(500)
@@ -187,7 +213,54 @@ try {
   } while (!recovered(end) && performance.now() - started < 50000)
   console.log('restored', end, Math.round(performance.now() - started), 'ms')
   assert(recovered(end))
+  delay = true
+  await wait(8000)
+  const slow = await read()
+  console.log('variable downstream delay 70–90 ms', delayed, slow)
+  assert(
+    delayed > 0 &&
+      slow.every((r, i) => r.audio > end[i].audio && r.video > end[i].video),
+  )
+  delay = false
+  await wait(150)
+  loss = 1
+  await wait(1000)
+  const gap = await read()
+  await wait(1500)
+  const outage = await read()
+  loss = 0
+  assert(outage.every((r, i) => r.audio === gap[i].audio))
+  const resumedAt = performance.now()
+  let resumed
+  do {
+    await wait(500)
+    resumed = await read()
+  } while (
+    !resumed.every(
+      (r, i) => r.audio > outage[i].audio && r.video > outage[i].video,
+    ) &&
+    performance.now() - resumedAt < 30000
+  )
+  console.log(
+    'after 2.5s interruption',
+    Math.round(performance.now() - resumedAt),
+    'ms',
+    resumed,
+  )
+  assert(
+    resumed.every(
+      (r, i) =>
+        r.paths === 2 && r.audio > outage[i].audio && r.video > outage[i].video,
+    ),
+  )
+  for (const [i, p] of [a, c].entries()) {
+    await p.click('#diagnose')
+    const saved = p.waitForEvent('download')
+    await p.click('#saveTest')
+    await (await saved).saveAs('.lab/turn-side-' + i + '.json')
+  }
 } finally {
+  closing = true
   relay.kill()
   server.kill()
   for (const s of routes.values()) s.close()

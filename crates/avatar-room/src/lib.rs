@@ -126,6 +126,17 @@ impl<F: Publication> Room<F> {
         }
         match &action {
             Action::Direct { target, kind, sdp } => return self.direct(uid, target, kind, sdp),
+            Action::ReceiveLimit { target, level }
+                if self.route.is_direct() && target != uid && *level <= 3 =>
+            {
+                return self
+                    .members
+                    .get(target)
+                    .ok_or("denied")?
+                    .tx
+                    .try_send(json!({"op":"receive_limit","from":uid,"level":level}))
+                    .map_err(|_| "busy");
+            }
             Action::Fallback { target }
                 if self.mode == Mode::Auto
                     && self.route.is_direct()
@@ -289,6 +300,21 @@ mod tests {
         assert_eq!(a.try_recv().unwrap()["op"], "state");
         assert_eq!(b.try_recv().unwrap()["route"], "p2p");
         assert_eq!(b.try_recv().unwrap()["from"], "a");
+        let limit = |target: &str, level| Action::ReceiveLimit {
+            target: target.into(),
+            level,
+        };
+        assert!(r.apply("a", limit("a", 2)).is_err());
+        assert!(r.apply("a", limit("b", 4)).is_err());
+        assert!(r.apply("c", limit("b", 2)).is_err());
+        r.apply("b", limit("a", 3)).unwrap();
+        a.try_recv().unwrap();
+        assert_eq!(
+            a.try_recv().unwrap(),
+            json!({"op":"receive_limit","from":"b","level":3})
+        );
+        r.route = topology::Route::Sfu;
+        assert!(r.apply("a", limit("b", 2)).is_err());
     }
 
     #[test]

@@ -37,3 +37,11 @@ Two consecutive worse windows trigger degradation. Four better windows restore o
 [Chrome](../../experiments/results/avatar-chrome.txt) and [Edge](../../experiments/results/avatar-edge.txt) runs exercise two and three users, real video sender limits, manual audio priority, moderation, chat, capture replacement and forced signaling disconnect. A synthetic failed state exercises a real browser ICE restart. The test requires changed ICE credentials, a stable answer and rising counters on the original PCs. It does not reproduce an OS network switch.
 
 For Avatar 0.3 use the [sender recovery policy](../adr/0016-video-recovery.md). The current relay fixture uses turn 0.17.4 and polls for recovery for up to 50 seconds. The table above is a historical run.
+
+## 0.4 release · local impairment run
+
+Chrome 159.0.8154.110 on Windows x64, two synthetic contexts through the UDP test relay and SFU. The proxy dropped 316 downstream channel datagrams (every seventh for 14 seconds). Audio packets rose from 40/39 to 644/642 while both receivers entered audio first. Both returned to Normal with increasing video and audio at the 25.173-second poll after restoring delivery. Next the proxy delayed 1,648 downstream packets by 70–90 ms over eight seconds. Video frames increased from 438/439 to 597/598. A separate 2.5-second downstream outage stopped audio packet delivery. Both directions had new audio packets and video frames at the first successful poll 516 ms after reopening the path. This sampling interval is not exact latency.
+
+The comparator matched 25 two-sided intervals, all with TURN on both connections. Seventeen had bidirectional audio and decoded video. Reported p95 RTT was 96/86 ms, peak audio jitter 12/10 ms, concealed samples 8.66/8.92%, and summed reported video freeze durations 2483/2675 ms. The windows span all impairment phases. A window with audio packets can still contain a long gap. No physical-device statistics are inferred from this run.
+
+Reproduce with the README commands. The relay test writes both lab reports under .lab. Its checks require audio progression while video is paused under loss, both paths returning to Normal, media under delay, an observed audio interruption and subsequent two-way audio and video. The offline comparator requires at least three simultaneous two-way media intervals.

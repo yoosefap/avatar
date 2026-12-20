@@ -6,3 +6,5 @@
 [WAN and TURN](deployment/internet.md) · [Network lab](testing/network.md)
 
 [0006 · Hybrid meetings](adr/0006-hybrid-p2p-sfu.md)
+
+[Two-device verification](testing/field.md) · [Receiver feedback](adr/0017-field-quality.md)

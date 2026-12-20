@@ -84,6 +84,21 @@ button:disabled {
   opacity: 0.5;
   cursor: default;
 }
+dialog {
+  max-width: min(94vw, 32rem);
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 22px;
+}
+dialog::backdrop {
+  background: #10232399;
+}
+dialog button,
+dialog select {
+  margin-block: 4px;
+}
 .primary {
   background: #127360;
   color: white;

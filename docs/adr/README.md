@@ -6,3 +6,5 @@
 [0006 · Hybrid meetings](0006-hybrid-p2p-sfu.md)
 
 [0016 · Video recovery](0016-video-recovery.md)
+
+[0017 · Receiver feedback and diagnostics](0017-field-quality.md)

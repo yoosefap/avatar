@@ -3,11 +3,24 @@ export function classify({
   rtt = 0,
   loss = 0,
   jitter = 0,
+  concealed = 0,
   available = Infinity,
 }) {
-  if (loss >= 0.09 || rtt >= 0.85 || jitter >= 0.15 || available < 115000)
+  if (
+    concealed >= 0.1 ||
+    loss >= 0.09 ||
+    rtt >= 0.85 ||
+    jitter >= 0.15 ||
+    available < 115000
+  )
     return 3
-  if (loss >= 0.045 || rtt >= 0.48 || jitter >= 0.09 || available < 280000)
+  if (
+    concealed >= 0.05 ||
+    loss >= 0.045 ||
+    rtt >= 0.48 ||
+    jitter >= 0.09 ||
+    available < 280000
+  )
     return 2
   if (loss >= 0.02 || rtt >= 0.26 || jitter >= 0.05 || available < 550000)
     return 1
@@ -69,6 +82,12 @@ export function measure(link, stats, up) {
       next.set(s.id, s)
       if (!prev) continue
       const received = s.packetsReceived - prev.packetsReceived
+      if (s.kind === 'audio') {
+        const samples = s.totalSamplesReceived - prev.totalSamplesReceived
+        const concealed = s.concealedSamples - prev.concealedSamples
+        if (samples >= 8000 && concealed >= 0 && concealed <= samples)
+          sample.concealed = concealed / samples
+      }
       const lost = Math.max(0, s.packetsLost - prev.packetsLost)
       if (received + lost >= 16) {
         sample.loss = Math.max(sample.loss, lost / (lost + received))
@@ -83,6 +102,22 @@ export function measure(link, stats, up) {
 }
 
 export async function applySender(link, level, display) {
+  const audio = link.senders.audio
+  // Preserve the negotiated audio transport. Cap Opus before reducing video.
+  const cap = [48000, 40000, 32000, 24000][level]
+  if (audio?.track && link.audioCap !== cap) {
+    try {
+      const params = audio.getParameters()
+      if (params.encodings?.length) {
+        params.encodings[0].maxBitrate = cap
+        params.encodings[0].priority = 'high'
+        await audio.setParameters(params)
+        link.audioCap = cap
+      }
+    } catch {
+      // Some engines do not allow audio overrides. Keep adapting video.
+    }
+  }
   const sender = link.senders.video
   if (!sender.track || sender.track.readyState !== 'live') return
   if (link.applied === level && link.source === sender.track) return

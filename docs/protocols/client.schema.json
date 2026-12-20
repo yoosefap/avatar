@@ -343,6 +343,29 @@
         "epoch"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "op": {
+          "const": "receive_limit"
+        },
+        "target": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        }
+      },
+      "required": [
+        "op",
+        "target",
+        "level"
+      ],
+      "additionalProperties": false
     }
   ]
 }

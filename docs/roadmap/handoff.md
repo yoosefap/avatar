@@ -1,16 +1,19 @@
-# Avatar 0.3.0 · Hybrid calls · 2026-12-15
+# Avatar 0.4.0 · Field validation and weak links
 
-[Previous report](phase3.md) · [Decision and limitations](../adr/0006-hybrid-p2p-sfu.md) · [Wire format](../protocols/signaling.md)
+[Previous report](phase4.md) · [Decision](../adr/0017-field-quality.md) · [Procedure](../testing/field.md)
 
-Room owns routing, admission and rollback. Signaling owns the deadline and cleans up provisional WebRTC peers. The web client owns direct negotiation, playback and readiness. Classroom and legacy API rooms keep their SFU behavior. Test the hybrid flow alongside the existing SFU, TLS and impaired TURN checks in the Check workflow.
+## Two physical endpoints
 
-## Dependency follow-up
-Run 49622072497 flagged RUSTSEC-2026-0387 and RUSTSEC-2026-0620. The workspace now uses webrtc 0.17.4 and crypto-bigint 0.7.12. Its dtls dependency still requests x25519-dalek 2. A local unpublished patch under compat adapts only the calls dtls needs to x25519-dalek 3 and curve25519-dalek 5.1.0. Dalek generates the secret with the OS RNG and performs key agreement. The bridge implements no cryptographic primitives. Remove it once dtls supports the newer API. Review this patch before production.
+The operator used the computer and a mobile-data phone. A temporary HTTPS tunnel carried the phone web application and WebSocket signaling. The computer used loopback. The server accepted two members in a strict P2P room with public STUN and no TURN or SFU fallback. The operator confirmed audio and video in both directions. The temporary server and tunnel were stopped after both participants departed. No room invite or real diagnostic trace is committed.
 
-## Next verification
-Measure audio gaps and peak upload on separate devices with TURN-only ICE and transient loss at admission. Exercise tab suspension and congestion during screen sharing. Verify trusted HTTPS, external Coturn TCP/TLS and physical device capture before expanding beyond controlled tests.
+This is qualitative device evidence from the development build before receiver feedback was added. Neither ISP identity nor packet-level metrics were measured independently. No claim about video freezes, relayed Internet media, carrier handover or sustained quality can be inferred from this call.
 
-## Validation and failures
-Windows x64, synthetic devices on one machine. Chrome and Edge exercised direct media without SFU ingress, rejected third negotiation with rollback, three-party SFU delivery in six directions, screen sharing and simulated direct failure. The first loaded Chrome regression run stalled on video after a departure. The sequential rerun passed. The server policy probe checked five creation cases each with P2P enabled and disabled.
+## Local verification
 
-[Run 49625682666](https://github.com/yoosefap/avatar/actions/runs/49625682666) passed dependency checks and failed to restore both TURN quality indicators within 50 seconds. See [0016](../adr/0016-video-recovery.md). After the change, nine Rust tests, five quality tests and TLS checks passed locally. Chrome 159 passed the hybrid suite. With 316 downstream datagrams dropped, audio continued in both contexts and both returned to Normal with increasing video and audio counters 25.2 seconds after loss ended. This single recovery sample does not establish a bound. Keep the TURN check blocking and execute both call suites even if that check fails.
+The changed direct browser test timed out when launched against the preceding binary during a rebuild. The matching 0.4 release passed the remote cap, continued audio, video return, migration and rollback checks. Cargo formatting, Clippy, nine Rust tests, documentation, debug and release builds, TLS validation and eight browser-side unit tests passed. The report comparator rejected a duplicate single-sided trace.
+
+## Next gate
+
+Repeat paired capture on physical devices with the final receiver feedback, forced TURN via an external relay and a controlled Wi-Fi to cellular change. Check recovery after a tab resumes and compare loaded and unloaded audio concealment. Save reports only with consent. Quantify audio quality before adjusting thresholds further.
+
+[Local TURN evidence](../testing/network.md) includes the controlled 2.5-second outage, variable delay, packet loss and both exported lab reports analyzed offline.

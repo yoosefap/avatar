@@ -40,6 +40,24 @@ try {
     await route(a, 'P2P')
     console.log(mode, 'direct without SFU ingress OK')
     if (mode === 'p2p') {
+      await a.selectOption('#budget', '3')
+      await g.waitForFunction(() => {
+        const encoding = (kind) =>
+          peers[0]
+            .getSenders()
+            .find((s) => s.track?.kind === kind)
+            ?.getParameters().encodings[0]
+        return (
+          encoding('video')?.active === false &&
+          encoding('audio')?.maxBitrate === 24000
+        )
+      })
+      const prev = await stats(a)
+      await wait(1200)
+      assert((await stats(a))[0].packets > prev[0].packets)
+      await a.selectOption('#budget', '0')
+      await direct([a, g])
+      console.log('P2P receiver limit and audio continuity OK')
       await a.close()
       await g.close()
       continue

@@ -10,3 +10,5 @@ experiments/*/target/
 .env.*
 *.key
 *.pfx
+
+avatar-field-*.json

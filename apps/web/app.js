@@ -1,4 +1,5 @@
 import { directLink } from './direct.js'
+import { fieldLog } from './field.js'
 let direct, transitionTimer, readyEpoch
 import { measure, applySender, nextLevel } from './quality.js'
 const $ = (id) => document.getElementById(id)
@@ -22,6 +23,26 @@ $('lang').onclick = () => {
   location.reload()
 }
 const note = (text) => ($('status').textContent = text)
+const field = fieldLog()
+$('diagnose').onclick = () => $('field').showModal()
+$('closeTest').onclick = () => $('field').close()
+$('beginTest').onclick = () => {
+  field.start($('network').value)
+  $('beginTest').disabled = $('network').disabled = true
+  $('progress').textContent = t('در حال نمونه‌گیری…', 'Sampling…')
+  $('diagnose').textContent = t('گزارش آزمون ●', 'Test report ●')
+  $('field').close()
+}
+$('saveTest').onclick = () => {
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(field.report())], { type: 'application/json' }),
+  )
+  const a = el('a')
+  a.href = url
+  a.download = 'avatar-field-' + Date.now() + '.json'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 30000)
+}
 const el = (tag, text = '') => {
   const e = document.createElement(tag)
   e.textContent = text
@@ -519,6 +540,12 @@ const errors = {
 }
 async function receive(m) {
   switch (m.op) {
+    case 'receive_limit':
+      if (direct?.target === m.from && state?.route === 'p2p') {
+        direct.remoteLevel = m.level
+        direct.remoteUntil = performance.now() + 15000
+      }
+      break
     case 'direct':
       if (direct?.target === m.from) {
         const current = direct
@@ -620,6 +647,8 @@ function reset() {
   focus = ''
 }
 function finish(msg) {
+  if ($('field').open) $('field').close()
+  field.stop()
   stopped = true
   ws?.close()
   display?.stop()
@@ -770,6 +799,9 @@ async function recover(target, link) {
 }
 
 async function monitor() {
+  const reports = []
+  const session = uid
+  const roster = state
   let rtt = 0,
     loss = 0,
     worst = 0,
@@ -780,13 +812,30 @@ async function monitor() {
     const current = direct,
       stats = await current.pc.getStats()
     if (current !== direct) return
+    reports.push([current.pc, stats])
     const down = measure(current, stats, false)
     const up = measure({ applied: current.applied }, stats, true)
     rtt = up.rtt
     relay = up.relay
     loss = Math.max(up.loss, down.loss)
-    worst = Math.max(Number($('budget').value), nextLevel(current, up))
-    await applySender(current, worst, !!display)
+    const manual = Number($('budget').value)
+    const receive = Math.max(manual, nextLevel((current.down ??= {}), down))
+    const now = performance.now()
+    if (
+      state?.route === 'p2p' &&
+      (current.limit !== receive || (receive && now >= current.refresh))
+    ) {
+      send({ op: 'receive_limit', target: current.target, level: receive })
+      current.limit = receive
+      current.refresh = now + 6000
+    }
+    const outbound = Math.max(
+      manual,
+      nextLevel(current, up),
+      now < current.remoteUntil ? current.remoteLevel : 0,
+    )
+    worst = Math.max(receive, outbound)
+    await applySender(current, outbound, !!display)
     if (down.volume > peak) active = current.target
   }
   const preferred =
@@ -799,8 +848,10 @@ async function monitor() {
   for (const [id, link] of links) {
     if (link.pc.connectionState !== 'connected') continue
     const up = id === 'self'
-    const sample = measure(link, await link.pc.getStats(), up)
+    const stats = await link.pc.getStats()
     if (links.get(id) !== link) continue
+    reports.push([link.pc, stats])
+    const sample = measure(link, stats, up)
     relay ||= sample.relay
     rtt = Math.max(rtt, sample.rtt)
     loss = Math.max(loss, sample.loss)
@@ -828,6 +879,13 @@ async function monitor() {
         }
       }
     }
+  }
+  if (session !== uid || roster !== state) return
+  const count = field.record(uid, state, reports, worst, rtt, loss)
+  if (count) {
+    $('saveTest').disabled = false
+    $('progress').textContent =
+      t('نمونه‌های ثبت‌شده', 'Samples collected') + ' ' + count + ' / 450'
   }
   for (const [id, tile] of tiles)
     tile.box.classList.toggle('speaking', id === active)

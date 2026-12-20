@@ -32,6 +32,10 @@ pub struct Join {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
+    ReceiveLimit {
+        target: String,
+        level: u8,
+    },
     Direct {
         target: String,
         kind: String,

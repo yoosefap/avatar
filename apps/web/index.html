@@ -102,10 +102,38 @@
         <option value="3" data-en="Prioritize audio">
           اولویت با صدا
         </option></select
+      ><button id="diagnose" data-en="Test call">آزمون تماس</button
       ><button id="invite" data-en="Copy invite link">کپی لینک دعوت</button
       ><button id="lock" hidden></button
       ><button id="end" hidden data-en="End for all">پایان برای همه</button>
     </div>
+    <dialog id="field">
+      <h3 data-en="Two-device test">آزمون دو دستگاه</h3>
+      <p
+        data-en="Choose your network on each device. Start both tests, speak and move for at least 60 seconds. Save both reports before leaving."
+      >
+        روی هر دستگاه شبکه را انتخاب و آزمون را شروع کنید. دست‌کم ۶۰ ثانیه صحبت
+        و حرکت کنید. پیش از خروج هر دو گزارش را ذخیره کنید.
+      </p>
+      <p
+        data-en="Times, temporary participant IDs and quality metrics stay on this device. No recordings or IP addresses."
+      >
+        زمان، شناسه‌های موقت شرکت‌کنندگان و آمار کیفیت روی همین دستگاه می‌ماند.
+        صدا، تصویر و IP ذخیره نمی‌شوند.
+      </p>
+      <select id="network" aria-label="شبکه / Network">
+        <option value="wifi" data-en="Wi-Fi">وای‌فای</option>
+        <option value="mobile" data-en="Mobile data">اینترنت همراه</option>
+        <option value="wired" data-en="Ethernet">کابل شبکه</option>
+        <option value="lab" data-en="Laboratory">آزمایشگاه</option>
+      </select>
+      <button id="beginTest" class="primary" data-en="Start test">
+        شروع آزمون
+      </button>
+      <button id="saveTest" disabled data-en="Save JSON">ذخیرهٔ گزارش</button>
+      <button id="closeTest" data-en="Back to call">بازگشت به تماس</button>
+      <p id="progress" dir="auto"></p>
+    </dialog>
     <div class="stage">
       <section id="grid"></section>
       <aside>
