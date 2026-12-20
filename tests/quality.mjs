@@ -38,3 +38,37 @@ test('bandwidth, latency, jitter and stale reports', () => {
   ])
   assert.equal(measure({ applied: 3 }, stale, true).loss, 0)
 })
+
+test('paused and application-limited encoders do not pin video to a low rate', () => {
+  const sample = (applied, reason) =>
+    measure(
+      { applied },
+      new Map([
+        ['t', { type: 'transport', selectedCandidatePairId: 'p' }],
+        ['p', { availableOutgoingBitrate: 98000, currentRoundTripTime: 0.02 }],
+        [
+          'v',
+          {
+            type: 'outbound-rtp',
+            kind: 'video',
+            qualityLimitationReason: reason,
+          },
+        ],
+      ]),
+      true,
+    )
+  assert.equal(classify(sample(3, 'bandwidth')), 0)
+  assert.equal(classify(sample(1, 'none')), 0)
+  assert.equal(classify(sample(0, 'bandwidth')), 3)
+  assert.equal(classify(sample(0, undefined)), 3)
+})
+
+test('a constrained sender probes gradually and backs off on renewed loss', () => {
+  const link = { level: 2 }
+  for (let i = 0; i < 3; i++)
+    assert.equal(nextLevel(link, { available: 170000 }), 2)
+  assert.equal(nextLevel(link, { available: 170000 }), 1)
+  assert.equal(nextLevel(link, { available: 170000, loss: 0.12 }), 1)
+  assert.equal(nextLevel(link, { available: 170000, loss: 0.12 }), 3)
+  for (let i = 0; i < 10; i++) assert.equal(nextLevel(link, { rtt: 1 }), 3)
+})

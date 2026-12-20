@@ -15,8 +15,19 @@ export function classify({
 }
 
 export function nextLevel(link, sample) {
-  const requested = classify(sample)
+  let requested = classify(sample)
   link.level ??= 0
+  // A capped encoder can hold the bandwidth estimate near its own ceiling.
+  // Probe one level after four healthy windows. Keep WebRTC congestion
+  // control active and never mask loss, jitter or RTT during a probe.
+  const transport = classify({ ...sample, available: Infinity })
+  if (link.probe > 0) {
+    link.probe--
+    requested = transport
+    if (transport > 0) link.probe = 0
+  } else if (link.level > 0 && requested === link.level && transport === 0) {
+    requested = 0
+  }
   const direction = Math.sign(requested - link.level)
   link.streak = direction === link.direction ? link.streak + 1 : 1
   link.direction = direction
@@ -26,6 +37,7 @@ export function nextLevel(link, sample) {
   } else if (direction < 0 && link.streak >= 4) {
     link.level--
     link.streak = 0
+    if (classify(sample) > link.level) link.probe = 2
   }
   return link.level
 }
@@ -33,13 +45,16 @@ export function nextLevel(link, sample) {
 export function measure(link, stats, up) {
   const sample = { loss: 0, rtt: 0, jitter: 0, volume: 0, relay: false }
   const next = new Map()
+  let encoderLimit
   for (const s of stats.values()) {
+    if (up && s.type === 'outbound-rtp' && s.kind === 'video')
+      encoderLimit = s.qualityLimitationReason
     if (s.type === 'transport' && s.selectedCandidatePairId) {
       const pair = stats.get(s.selectedCandidatePairId)
       if (!pair) continue
       sample.relay = stats.get(pair.localCandidateId)?.candidateType === 'relay'
       sample.rtt = pair.currentRoundTripTime || 0
-      if (up && pair.availableOutgoingBitrate > 0)
+      if (up && link.applied !== 3 && pair.availableOutgoingBitrate > 0)
         sample.available = pair.availableOutgoingBitrate
     }
     if (up && s.type === 'remote-inbound-rtp') {
@@ -61,6 +76,8 @@ export function measure(link, stats, up) {
       }
     }
   }
+  // An idle or CPU-limited encoder may send far below the link capacity.
+  if (encoderLimit === 'none' || encoderLimit === 'cpu') delete sample.available
   link.previous = next
   return sample
 }

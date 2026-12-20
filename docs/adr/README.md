@@ -4,3 +4,5 @@
 [0004 · Local SFU](0004-sfu-architecture.md) · [0011 · ICE and TURN](0011-nat-traversal.md) · [0015 · Quality](0015-low-bandwidth-strategy.md)
 
 [0006 · Hybrid meetings](0006-hybrid-p2p-sfu.md)
+
+[0016 · Video recovery](0016-video-recovery.md)
