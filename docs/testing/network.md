@@ -1,5 +1,24 @@
 # Avatar network lab · 2026-12-15
 
+## 0.9 regression checks
+
+Build the embedded client before compiling either server. Run the following from the repository root with the release executable and test examples built as described in the README.
+
+```sh
+node tests/turn.mjs --release
+cargo run --locked --example compare -- .lab/turn-side-0.json .lab/turn-side-1.json
+node scripts/run-test.mjs --release --scale
+node scripts/run-test.mjs --release --scale --seats=16
+```
+
+In the TURN fixture the first phase drops every seventh downstream channel datagram for 14 seconds. After full recovery a second phase drops three consecutive datagrams out of every twelve for ten seconds. Require audio packet and jitter buffer output growth while decoded video is held during the last three seconds. Following removal of each impairment, poll at 250 ms intervals for both sides to advance audio jitter buffer output, decoded frames and video presentation callbacks. Report the first such poll separately from recovery of the Normal indicator. These are aggregate downstream datagrams, so neither the impairment ratio nor a playout counter directly measures intelligibility. The final 2.5-second outage is checked separately using packet and decoded frame deltas.
+
+The same proxy then checks a fresh two-party P2P room with relay-only ICE. Both browsers must select a relay on each side of their single peer connection. Drop three consecutive channel datagrams per twelve for 10.5 seconds after signaling resumption. Verify audio progression in the last 2.5 seconds and media presentation after the impairment ends. This path bypasses SFU forwarding.
+
+The default scale probe runs a five-party meeting and a class on the same machine. The 16-seat variant exercises a class only. It checks rising packet and decoded frame counters, aggregate server link counts, granting, revocation, rejection of a fourth publisher and cleanup. The browser contexts share the host CPU and use synthetic devices. Avoid concurrent compilers for these trials. To reproduce the five-seat baseline use the new harness with a 0.8.0 server binary and add --baseline. The 0.8.0 relay baseline predates the explicit FEC negotiation check. See the [handoff](../roadmap/handoff.md) for measurements and limitations.
+
+See [0024](../adr/0024-selective-subscriptions.md) for the current thresholds and admission policy. Earlier trial results below describe their original releases.
+
 Run from the root with Chrome, Node 24, a private IPv4 interface and Rust. Ensure TCP 8095, local UDP 13478 and UDP 46100–46163 are free. Use AVATAR_TEST_IP to select a private interface on multi-homed hosts. Test only on an isolated development machine. The fixture accepts loopback-authenticated allocations for at most 180 seconds. The loss proxy binds one private host port and accepts packets only from that same IP. Neither is included in avatar-server.
 
 ```sh

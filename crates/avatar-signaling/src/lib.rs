@@ -38,6 +38,7 @@ async fn send(ws: &mut WebSocket, v: Value) -> Result<()> {
     Ok(())
 }
 struct Link {
+    _slot: tokio::sync::OwnedSemaphorePermit,
     pc: Peer,
     gate: Option<media::VideoGate>,
     video: bool,
@@ -62,20 +63,21 @@ impl Session {
         );
         media::validate(&sdp, up, video)?;
         ensure!(!up || video, "two slots required");
-        let feed = {
+        let (feed, slot) = {
             let rooms = self.app.rooms.lock().await;
             let room = rooms.get(&self.room).context("room")?;
             ensure!(!room.route.is_direct(), "wrong topology");
             let members = &room.members;
             ensure!(members.contains_key(&self.uid), "removed");
-            members
+            let publisher = members
                 .get(if up { &self.uid } else { &target })
-                .context("source")?
-                .feed
-                .clone()
+                .context("source")?;
+            ensure!(up || !room.classroom || publisher.allowed, "listener");
+            (publisher.feed.clone(), room.reserve_link()?)
         };
         let pc = transport::open(self.app.network.media).await?;
         let link = self.peers.entry(target).or_insert_with(|| Link {
+            _slot: slot,
             pc: pc.clone(),
             gate: None,
             video,
@@ -96,6 +98,12 @@ impl Session {
             Action::Leave => return Ok(false),
             Action::Pong => {}
             Action::Probe => send(ws, json!({"op":"alive"})).await?,
+            Action::Keyframe { target } => {
+                if let Some(gate) = self.peers.get_mut(&target).and_then(|l| l.gate.as_mut()) {
+                    // A best-effort PLI must not tear down the audio session.
+                    let _ = timeout(Duration::from_secs(2), gate.refresh()).await;
+                }
+            }
             Action::Video { target, on } => {
                 if let Some(gate) = self.peers.get_mut(&target).and_then(|l| l.gate.as_mut()) {
                     timeout(Duration::from_secs(3), gate.set(on)).await??;
@@ -107,7 +115,15 @@ impl Session {
                 sdp,
                 request,
             } => {
-                let link = self.peers.get(&target).context("unknown route")?;
+                // Revocation and a restart can cross on the signaling socket.
+                let Some(link) = self.peers.get(&target) else {
+                    send(
+                        ws,
+                        json!({"op":"error","code":"negotiation","request":request}),
+                    )
+                    .await?;
+                    return Ok(true);
+                };
                 media::validate(&sdp, target == "self", link.video)?;
                 let answer =
                     timeout(Duration::from_secs(10), transport::answer(&link.pc, sdp)).await??;
@@ -190,7 +206,11 @@ impl Session {
         let stale: Vec<_> = self
             .peers
             .keys()
-            .filter(|k| *k != "self" && msg["members"][k.as_str()].is_null())
+            .filter(|k| {
+                let member = &msg["members"][k.as_str()];
+                *k != "self"
+                    && (member.is_null() || (msg["classroom"] == true && member["allowed"] != true))
+            })
             .cloned()
             .collect();
         for k in stale {

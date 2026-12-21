@@ -64,3 +64,26 @@ export function stalled(link, stats, now) {
   flow.since = now
   return true
 }
+
+// Video can stop decoding while Opus continues to arrive. Ask the SFU for a
+// keyframe on this subscription only. Never restart healthy audio for this.
+export function needsKeyframe(link, stats, now) {
+  let frames = 0,
+    audio = 0
+  for (const s of stats.values()) {
+    if (s.type !== 'inbound-rtp') continue
+    if (s.kind === 'video') frames += s.framesDecoded || 0
+    if (s.kind === 'audio') audio += s.packetsReceived || 0
+  }
+  const old = link.decode
+  if (!old || old.frames !== frames || audio <= old.audio) {
+    link.decode = { frames, audio, since: now, tries: 0 }
+    return false
+  }
+  old.audio = audio
+  if (old.tries >= 2 || now - old.since < (old.tries ? 5000 : 2500))
+    return false
+  old.since = now
+  old.tries++
+  return true
+}

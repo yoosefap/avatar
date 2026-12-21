@@ -131,3 +131,24 @@ test('resumed STUN gathering cancels the old offer and leaves TURN time to gathe
     link.close()
   }
 })
+
+test('video-only stalls trigger bounded keyframe requests while audio advances', async () => {
+  const { needsKeyframe } = await import('../apps/web/continuity.js')
+  const link = {}
+  function tick(now, audio, frames = 1) {
+    const rows = [
+      { type: 'inbound-rtp', kind: 'audio', packetsReceived: audio },
+      { type: 'inbound-rtp', kind: 'video', framesDecoded: frames },
+    ]
+    return needsKeyframe(link, rows, now)
+  }
+  assert.equal(tick(0, 20), false)
+  assert.equal(tick(2000, 100), false)
+  assert.equal(tick(4000, 200), true)
+  assert.equal(tick(8000, 400), false)
+  assert.equal(tick(10000, 500), true)
+  assert.equal(tick(20000, 900), false)
+  assert.equal(tick(22000, 950, 10), false)
+  assert.equal(tick(26000, 950, 10), false)
+  assert.equal(tick(30000, 1100, 10), true)
+})

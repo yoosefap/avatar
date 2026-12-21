@@ -12,6 +12,8 @@ pub enum Mode {
 
 use std::sync::Arc;
 pub const CAPACITY: usize = 8;
+pub const CLASS_CAPACITY: usize = 16;
+pub const ROOM_LINKS: usize = CAPACITY * CAPACITY;
 pub trait Publication: Send + Sync + 'static {
     fn new(allowed: bool) -> Arc<Self>;
     fn permit(self: &Arc<Self>, on: bool);
@@ -102,6 +104,9 @@ pub enum Action {
     Video {
         target: String,
         on: bool,
+    },
+    Keyframe {
+        target: String,
     },
     Restart {
         target: String,

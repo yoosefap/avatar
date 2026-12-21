@@ -1,5 +1,5 @@
 //! In-memory room policy independent of the WebRTC implementation.
-use avatar_core::{Action, CAPACITY, Mode, Publication, id};
+use avatar_core::{Action, CAPACITY, CLASS_CAPACITY, Mode, Publication, ROOM_LINKS, id};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
@@ -7,7 +7,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use tokio::sync::mpsc;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError, mpsc};
 #[derive(Serialize)]
 #[serde(bound = "")]
 pub struct Member<F> {
@@ -32,6 +32,7 @@ pub struct Room<F> {
     pub members: BTreeMap<String, Member<F>>,
     pub locked: bool,
     pub classroom: bool,
+    slots: Arc<Semaphore>,
     empty_since: Instant,
     ended: bool,
 }
@@ -48,6 +49,7 @@ impl<F: Publication> Room<F> {
             members: Default::default(),
             locked: false,
             classroom,
+            slots: Arc::new(Semaphore::new(ROOM_LINKS)),
             empty_since: Instant::now(),
             ended: false,
         }
@@ -55,6 +57,24 @@ impl<F: Publication> Room<F> {
     pub fn expired(&self) -> bool {
         self.ended
             || self.members.is_empty() && self.empty_since.elapsed() > Duration::from_secs(900)
+    }
+    /// One upstream per member and one downstream per other permitted publisher.
+    fn publisher_limit(&self, seats: usize) -> usize {
+        if self.classroom && seats > CAPACITY {
+            (ROOM_LINKS - seats) / (seats - 1)
+        } else {
+            CAPACITY
+        }
+    }
+    fn publishers(&self) -> usize {
+        self.members.values().filter(|m| m.allowed).count()
+    }
+    /// Retained sessions and peers still closing also consume a slot.
+    pub fn reserve_link(&self) -> Result<OwnedSemaphorePermit, TryAcquireError> {
+        self.slots.clone().try_acquire_owned()
+    }
+    pub fn active_links(&self) -> usize {
+        ROOM_LINKS - self.slots.available_permits()
     }
     pub fn join(
         &mut self,
@@ -73,7 +93,17 @@ impl<F: Publication> Room<F> {
         if self.route.pending().is_some() {
             return Err("switching");
         }
-        if self.members.len() >= CAPACITY || (self.mode == Mode::P2p && self.members.len() >= 2) {
+        let seats = self.members.len() + 1;
+        let capacity = if self.classroom {
+            CLASS_CAPACITY
+        } else {
+            CAPACITY
+        };
+        if seats > capacity
+            || (self.mode == Mode::P2p && seats > 2)
+            || (self.classroom
+                && self.publishers() + usize::from(host) > self.publisher_limit(seats))
+        {
             return Err("full");
         }
         if name.trim().is_empty() || name.chars().count() > 40 || name.chars().any(char::is_control)
@@ -132,7 +162,7 @@ impl<F: Publication> Room<F> {
         }
     }
     pub fn snapshot(&self) {
-        self.broadcast(json!({"op":"state","mode":self.mode,"route":self.route.name(),"epoch":self.route.pending(),"members":self.members,"locked":self.locked,"classroom":self.classroom}));
+        self.broadcast(json!({"op":"state","mode":self.mode,"route":self.route.name(),"epoch":self.route.pending(),"members":self.members,"locked":self.locked,"classroom":self.classroom,"publisherLimit":self.publisher_limit(self.members.len())}));
     }
     pub fn apply(&mut self, uid: &str, action: Action) -> Result<(), &'static str> {
         if !self.members.contains_key(uid) {
@@ -177,6 +207,7 @@ impl<F: Publication> Room<F> {
             }
             _ => {}
         }
+        let grants_full = self.publishers() >= self.publisher_limit(self.members.len());
         let requested = self.members.values().any(|m| m.recording);
         let me = self.members.get_mut(uid).ok_or("gone")?;
         match action {
@@ -202,6 +233,9 @@ impl<F: Publication> Room<F> {
                     .get_mut(&target)
                     .filter(|m| !m.host)
                     .ok_or("denied")?;
+                if on && !m.allowed && grants_full {
+                    return Err("publisher_limit");
+                }
                 m.allowed = on;
                 m.feed.permit(on);
                 if !on {
@@ -243,6 +277,52 @@ mod tests {
         fn permit(self: &Arc<Self>, on: bool) {
             self.0.store(on, Relaxed);
         }
+    }
+    #[test]
+    fn classroom_admission_reserves_space_for_speakers_and_listeners() {
+        let mut r = Room::<TestFeed>::new(true);
+        let owner = r.owner.clone();
+        let join = |room: &mut Room<TestFeed>, n: usize, key: &str| {
+            room.join(&n.to_string(), "seat", key, mpsc::channel(8).0)
+        };
+        join(&mut r, 0, &owner).unwrap();
+        let permit = |n: usize, on| Action::Permit {
+            target: n.to_string(),
+            on,
+        };
+        for n in 1..CAPACITY {
+            join(&mut r, n, "").unwrap();
+            r.apply("0", permit(n, true)).unwrap();
+        }
+        assert_eq!(join(&mut r, 8, ""), Err("full"));
+        for n in 3..CAPACITY {
+            r.apply("0", permit(n, false)).unwrap();
+        }
+        for n in CAPACITY..CLASS_CAPACITY {
+            join(&mut r, n, "").unwrap();
+        }
+        assert_eq!(join(&mut r, 16, ""), Err("full"));
+        assert_eq!(r.apply("0", permit(3, true)), Err("publisher_limit"));
+        assert!(!r.members["3"].feed.0.load(Relaxed));
+        r.apply("0", permit(1, true)).unwrap();
+        r.apply("0", permit(1, false)).unwrap();
+        r.apply("0", permit(3, true)).unwrap();
+        assert_eq!(r.publishers(), 3);
+        r.remove("15");
+        assert_eq!(join(&mut r, 15, &owner), Err("full"));
+        for seats in 1..=CLASS_CAPACITY {
+            let grants = seats.min(r.publisher_limit(seats));
+            assert!(seats + (seats - 1) * grants <= ROOM_LINKS);
+        }
+    }
+    #[test]
+    fn reservations_do_not_overcommit_during_churn() {
+        let r = Room::<TestFeed>::new(false);
+        let leases: Vec<_> = (0..ROOM_LINKS).map(|_| r.reserve_link().unwrap()).collect();
+        assert_eq!(r.active_links(), ROOM_LINKS);
+        assert!(r.reserve_link().is_err());
+        drop(leases);
+        assert_eq!(r.active_links(), 0);
     }
     #[test]
     fn classroom_bounds() {

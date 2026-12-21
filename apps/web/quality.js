@@ -1,4 +1,4 @@
-// Windows are sampled every two seconds. Values are experimental and unit tested.
+// Normal sampling is every two seconds. Use shorter windows in audio priority.
 export function classify({
   rtt = 0,
   loss = 0,
@@ -36,6 +36,15 @@ export function nextLevel(link, sample) {
   }
   let requested = classify(sample)
   link.level ??= 0
+  // During a blackout the jitter buffer can conceal an entire window.
+  // The missing packets are then reported as loss *after* traffic returns.
+  // Do not count both observations toward switching video off.
+  if (sample.starved) {
+    link.cleanAudio = link.streak = link.probe = 0
+    link.urgent = true
+    link.level = Math.max(2, link.level)
+    return link.level
+  }
   // A capped encoder can hold the bandwidth estimate near its own ceiling.
   // Probe one level after four healthy windows. Keep WebRTC congestion
   // control active and never mask loss, jitter or RTT during a probe.
@@ -56,7 +65,12 @@ export function nextLevel(link, sample) {
       : 0
   link.streak = direction === link.direction ? link.streak + 1 : 1
   link.direction = direction
-  if (direction > 0 && link.streak >= 2) {
+  // An outage often appears as one very lossy window just as packets
+  // return. Cut the rate now, but verify the next window before pausing.
+  link.urgent = !!sample.severeAudio && direction > 0 && link.streak === 1
+  if (link.urgent) {
+    link.level = Math.max(2, link.level)
+  } else if (direction > 0 && link.streak >= 2) {
     link.level = requested
     link.streak = 0
   } else if (direction < 0 && (link.streak >= 4 || link.cleanAudio >= 2)) {
@@ -120,17 +134,35 @@ export function measure(link, stats, up) {
       next.set(s.id, s)
       if (!prev || sample.moved) continue
       const received = s.packetsReceived - prev.packetsReceived
+      if (s.kind === 'video' && (link.paused || link.videoGap)) {
+        // A paused forwarding gate skips sequence numbers intentionally.
+        // Keep audio history and rebase video on its first live interval.
+        if (!link.paused && received > 0) link.videoGap = false
+        continue
+      }
       if (s.kind === 'audio') {
         if (received >= 16) sample.freshAudio = true
         const samples = s.totalSamplesReceived - prev.totalSamplesReceived
         const concealed = s.concealedSamples - prev.concealedSamples
         if (samples >= 8000 && concealed >= 0 && concealed <= samples)
           sample.concealed = concealed / samples
+        if (
+          sample.concealed >= 0.2 &&
+          (received === 0 || s.timestamp - s.lastPacketReceivedTimestamp >= 500)
+        )
+          sample.starved = true
       }
       const lost = Math.max(0, s.packetsLost - prev.packetsLost)
-      if (received + lost >= 16) {
+      if (received >= 0 && received + lost >= 16) {
         sample.loss = Math.max(sample.loss, lost / (lost + received))
         sample.jitter = Math.max(sample.jitter, s.jitter || 0)
+        // A short spike on video alone must not silence the camera.
+        if (
+          s.kind === 'audio' &&
+          received + lost >= 32 &&
+          (lost / (lost + received) >= 0.18 || sample.concealed >= 0.2)
+        )
+          sample.severeAudio = true
       }
     }
   }
@@ -138,6 +170,29 @@ export function measure(link, stats, up) {
   if (encoderLimit === 'none' || encoderLimit === 'cpu') delete sample.available
   link.previous = next
   return sample
+}
+
+// The stats timer and a peer's receive_limit can arrive while setParameters
+// is outstanding. Serialize encoder changes and keep only the latest budget.
+export async function applyDirectBudget(link, manual, display) {
+  const level = Math.max(
+    manual,
+    link.localLevel ?? 0,
+    performance.now() < link.remoteUntil ? link.remoteLevel : 0,
+  )
+  link.pendingBudget = { level, display }
+  if (link.applyingBudget) return level
+  link.applyingBudget = true
+  try {
+    while (link.pendingBudget && link.pc.connectionState === 'connected') {
+      const current = link.pendingBudget
+      link.pendingBudget = null
+      await applySender(link, current.level, current.display)
+    }
+  } finally {
+    link.applyingBudget = false
+  }
+  return level
 }
 
 export async function applySender(link, level, display) {

@@ -29,6 +29,8 @@ jobs:
         if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
       - run: node scripts/run-test.mjs --release --hybrid
         if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
+      - run: node scripts/run-test.mjs --release --scale
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
   dependencies:
     runs-on: ubuntu-latest
     steps:

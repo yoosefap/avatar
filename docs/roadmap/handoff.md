@@ -1,36 +1,44 @@
-# Avatar 0.8.0 · Media recovery across network paths
+# Avatar 0.9.0 · Loss recovery and classroom scaling
 
-[Previous report](phase8.md) · [Decision](../adr/0022-path-quality.md)
+[Previous report](phase9.md) · [Decision](../adr/0024-selective-subscriptions.md) · [Reproduction](../testing/network.md)
 
-## Local verification on Windows
+## Room and subscription checks
 
-Built the embedded web client, debug and release server and both test examples. Formatting, Clippy, workspace tests, documentation, TLS, 14 JS tests, Chrome and Edge calls and Chrome hybrid checks passed. The new tests cover cross-path loss, repeated RTCP reports, rollback during gathering and preserving TURN fallback time.
+Windows x64, Chrome contexts with synthetic devices on one computer. One upstream per participant. The harness counted connected peers and increasing inbound audio packet and video decode counters during a common sample. It did not benchmark maximum sustained load.
 
-The impairment fixture dropped 324 datagrams. Both receivers advanced audio in all 23 aligned windows and decoded video in 15. The sender sacrificed video during sustained loss. Normal returned after 23.19 seconds. Both media counters advanced at the first check 504 ms after a 2.5 second interruption ended.
+| Trial | SFU peers | Audio paths progressing | Video paths progressing |
+|---|---:|---:|---:|
+| 0.8 meeting, five publishers | 25 | 20 | 20 |
+| 0.9 meeting, five publishers | 25 | 20 | 15 |
+| 0.8 class, one teacher plus four listeners | 25 | 4 | 4 |
+| 0.9 class, one teacher plus four listeners | 9 | 4 | 4 |
+| 0.9 class, one teacher plus fifteen listeners | 31 | 15 | 15 |
+| 0.9 class, two publishers among sixteen | 46 | 30 | 30 |
+| 0.9 class, three publishers among sixteen | 61 | 45 | 45 |
 
-Local Docker Coturn passed UDP and TCP separately. After UDP mapping removal and signaling recovery the audio packet counters rose from 40/40 to 83/84 and decoded video from 15/14 to 59/62. Verification took 2.40 seconds for UDP and 2.27 seconds for TCP. These include sampling delay and do not measure perceived playback gaps.
+A fourth simultaneous publisher in the full class was refused. Revocation released subscriptions. Replaying a classroom offer after revocation failed. Manual audio-only and pinning changed video on the original peer. Full meetings still open one subscription per other participant. The video budget limits fan-out after selection settles. It does not shrink the audio mesh of subscriptions.
 
-## Physical trial
+A debug five-party run timed out during concurrent compilation. The cause was not isolated. Repeated release checks passed. Do not extrapolate link counts to WAN throughput or claim support for sixteen simultaneous publishers.
 
-Used a strict two-party room on the new debug binary with the same embedded assets as release, public STUN and a temporary HTTPS signaling tunnel. No online TURN was available. With consent, a temporary test page sampled numeric counters every 750 ms on the two devices. It buffered up to 36 samples during loss. The production client does not send these reports.
+## Impairment trials
 
-First call, 103 PC and 88 phone samples. The phone reported cellular, then an unclassified connection, then cellular. The two sides received 1850 audio packets each and decoded 568 and 697 frames respectively before the gap. The phone resumed once with its original participant identity and both sides kept the same peer connections. After the gap the PC reached 1999 packets and 639 frames and the phone reached 2047 and 730. Intervals between advancing samples were about 17.2 seconds for audio and 18.0 to 18.7 seconds for video. On the phone, audio advanced 3.0 seconds and decoded frames 4.5 seconds after the first sample reporting cellular again. This is a counter-based observation, not exact playout timing. Only a few seconds of resumed media were observed before exit. The first call does not establish a Wi-Fi leg.
+Single-host Chrome runs through the local UDP relay and SFU. Each recovery figure includes the poll interval. For the two loss phases require increasing audio jitter-buffer output, decoded video and presented video on both browsers after loss is lifted.
 
-## Second physical call on f56dc89
+| Observation | 0.8.0 baseline | 0.9.0 |
+|---|---:|---:|
+| Every seventh downstream datagram dropped for 14 s | 5.159 s | 2.849 s |
+| Three consecutive drops per twelve for 10 s | 5.750 s | 2.829 s |
+| Normal indicator after periodic loss | 21.274 s | 18.981 s |
+| Packet and decode check after a 2.5 s outage | 0.508 s | 0.512 s |
 
-The phone now reported Wi-Fi, cellular, then Wi-Fi, with unclassified periods of about 20 and 7.5 seconds between interfaces. The server recorded two more resumes. Across 197 PC and 198 phone samples each side joined once, retained one peer connection and reported no participant identity change. Both directions received audio and decoded video again after each switch. The tester reported that both calls worked. The temporary tunnel was closed after exit.
+The two runs discarded 321 and 323 channel datagrams in the first phase and 415 and 393 in the second. Both receivers advanced audio while video was held. Checks include variable delay of 70–90 ms and negotiation of Opus in-band FEC on the new server. There is no claim of audible quality improvement from FEC. An intermediate build took 2.54 seconds after the complete outage. We found that silence concealment followed by reported loss could double-count the interruption. The final controller separates those samples and rebases video after an intentional pause.
 
-| Transition | PC audio | Phone audio | PC video | Phone video |
-|---|---:|---:|---:|---:|
-| Wi-Fi to cellular | 24.8 s | 24.7 s | 33.0 s | 37.5 s |
-| Cellular to Wi-Fi | 22.5 s | 21.8 s | 31.5 s | 43.5 s |
+The P2P relay trial lost 408 channel datagrams during a 10.5-second burst phase. Both browsers stayed on a single peer and audio counters progressed. Both presented new video with advancing audio at 2.577 seconds after loss ended. A trial before applying receiver limits on receipt measured 4.603 seconds. The browser now serializes parameter updates with only the latest budget pending. These single observations cannot establish a typical latency or isolate a causal effect.
 
-These intervals between counter increases include network unavailability. Some video counters reset. The first subsequent increase counts even when the new value is below the old baseline. Audio packet arrival and frame decoding do not prove uninterrupted playback. The largest sample spacing on either device was under one second. The observations cannot isolate radio, signaling, ICE and encoder delays.
+The SFU comparator reported 17 aligned intervals with two-way audio and video in both runs. The baseline had 30 aligned intervals and the new trial had 39 because sampling accelerates during impairment. The new trial reported more concealed audio (12.09% and 12.76% versus 9.67% and 9.37%) and longer total reported freezes (6.781 and 3.679 seconds versus 1.085 and 1.470). The trials differ in duration, delivered packet patterns, timestamps and sample weighting. Faster post-loss presentation alone does not establish better overall quality.
 
-After these calls we shortened the first video recovery step when two fresh audio reports show mild or no impairment. See [0023](../adr/0023-audio-recovery.md). This adjustment has separate automated coverage and was not in the physical trial.
+## Verification and next gate
 
-The follow-up passed 15 JS tests. In a separate release run with 320 dropped datagrams, Normal returned after 21.15 seconds. The first check 504 ms after a controlled 2.5 second interruption showed bidirectional media. These trials differ in loss and timing and cannot isolate the effect of this change.
+Rust formatting, locked builds, Clippy, workspace tests, documentation, TLS, 21 JS checks, Chrome and Edge calls, local TURN impairment, resumable P2P and SFU migration checks passed. Independent local Coturn trials verified media on UDP and TCP after signaling recovery. The UDP trial also removed the forwarding mappings. The first successful recovery checks were at 3.107 and 2.319 seconds respectively. The local room probes use synthetic media. No new physical Wi-Fi handover or public TURN trial was performed.
 
-## Next gate
-
-Repeat the two transitions with the shorter recovery step and measure rendered frames and audio playout alongside counters. Repeat with authenticated Internet TURN once a routable endpoint is available. The local Docker service on port 18785 cannot relay an external phone.
+Repeat with matched-duration, per-phase packet traces, audio playout and freeze measurements. Profile sustained CPU, memory, port consumption and participant churn before raising admission again. Test physical devices on two networks and a routable authenticated TURN relay when available.

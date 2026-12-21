@@ -114,6 +114,7 @@ impl Feed {
                     sender: sender.clone(),
                     feed: self.clone(),
                     active: true,
+                    last_refresh: None,
                 });
             }
             let feed = self.clone();
@@ -142,8 +143,23 @@ pub struct VideoGate {
     sender: Arc<webrtc::rtp_transceiver::rtp_sender::RTCRtpSender>,
     feed: Arc<Feed>,
     active: bool,
+    last_refresh: Option<Instant>,
 }
 impl VideoGate {
+    /// Only a live subscription can ask for a refresh. The publication also
+    /// coalesces these with downstream RTCP feedback from other subscribers.
+    pub async fn refresh(&mut self) {
+        if !self.active
+            || !self.feed.allowed.load(Relaxed)
+            || self
+                .last_refresh
+                .is_some_and(|t| t.elapsed() < Duration::from_secs(2))
+        {
+            return;
+        }
+        self.last_refresh = Some(Instant::now());
+        self.feed.keyframe().await;
+    }
     pub async fn set(&mut self, on: bool) -> Result<()> {
         if on == self.active {
             return Ok(());

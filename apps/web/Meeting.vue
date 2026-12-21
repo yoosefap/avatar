@@ -162,6 +162,7 @@ const canExpand = !!document.fullscreenEnabled
           <Users /> <span data-en="Participants">حاضران</span> ·
           <span id="total"></span>
         </h3>
+        <small id="publishers" hidden></small>
         <div id="members"></div>
         <h3><MessageCircle /> {{ t('گفت‌وگو', 'Chat') }}</h3>
         <div id="messages" role="log"></div>

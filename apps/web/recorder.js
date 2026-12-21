@@ -32,13 +32,14 @@ export function captureMeeting(tiles, local, onStop) {
   }
   function draw() {
     const active = new Set()
-    const cols = Math.ceil(Math.sqrt(tiles.size))
+    const visible = [...tiles.values()].filter((tile) => !tile.box.hidden)
+    const cols = Math.max(1, Math.ceil(Math.sqrt(visible.length)))
     const w = 1280 / Math.max(1, cols),
-      h = 720 / Math.max(1, Math.ceil(tiles.size / cols))
+      h = 720 / Math.max(1, Math.ceil(visible.length / cols))
     ctx.fillStyle = '#111831'
     ctx.fillRect(0, 0, 1280, 720)
     let i = 0
-    for (const { video, label } of tiles.values()) {
+    for (const { video, label } of visible) {
       const x = (i % cols) * w,
         y = Math.floor(i++ / cols) * h
       for (const track of [

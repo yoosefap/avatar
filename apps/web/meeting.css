@@ -142,6 +142,11 @@ body:has(#call:not([hidden])) header {
 #grid {
   gap: 10px;
 }
+#grid:has(> .tile:not([hidden])):not(
+    :has(> .tile:not([hidden]) ~ .tile:not([hidden]))
+  ) {
+  grid-template-columns: minmax(0, 1fr);
+}
 #grid:fullscreen {
   height: 100%;
   width: 100%;

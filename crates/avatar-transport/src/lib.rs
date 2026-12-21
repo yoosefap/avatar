@@ -27,6 +27,11 @@ fn codec(mime: &str) -> RTCRtpCodecCapability {
         mime_type: mime.into(),
         clock_rate: if audio { 48000 } else { 90000 },
         channels: if audio { 2 } else { 0 },
+        sdp_fmtp_line: if audio {
+            "minptime=10;useinbandfec=1".into()
+        } else {
+            String::new()
+        },
         ..Default::default()
     }
 }

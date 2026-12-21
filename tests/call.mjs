@@ -140,8 +140,12 @@ try {
     .filter({ hasText: '✋ B' })
     .getByText('Audio only')
     .click()
-  await wait(2000)
-  assert((await stats(a)).some((s) => s.a > 0 && !s.v))
+  await a.waitForSelector('.tile[data-frame="off"]')
+  const muted = await stats(a)
+  await wait(1200)
+  const now = await stats(a)
+  assert(now.some((s, i) => s.packets > muted[i].packets && s.v === muted[i].v))
+  assert.equal(await a.evaluate(() => peers.length), 3)
   await a.getByRole('button', { name: 'Video', exact: true }).click()
   await check([a, guest, c], 3)
   await a
@@ -170,6 +174,9 @@ try {
   await student.click('#audio')
   await student.click('#video')
   await check([teacher, student], 2)
+  await teacher.evaluate(() => {
+    window.oldSubscription = peers[1].localDescription.sdp
+  })
   await teacher.getByText('Block', { exact: true }).click()
   await wait(1000)
   // Keep sending after revocation to check enforcement independently of UI controls.
@@ -194,9 +201,31 @@ try {
   await wait(1000)
   const next = await stats(teacher)
   assert((await stats(student))[0].out > sent)
-  assert.equal(prev[1].v, next[1].v)
-  console.log('blocked', prev[1], next[1])
-  assert.equal(prev[1].packets, next[1].packets)
+  assert.equal(prev.length, 1)
+  assert.equal(next.length, 1)
+  // Replay a previously valid offer after the grant is revoked. The server
+  // must reject it even if the subscriber ignores its roster.
+  await teacher.evaluate(
+    (target) => {
+      signal.addEventListener('message', ({ data }) => {
+        const m = JSON.parse(data)
+        if (m.op === 'error' && m.request === 9001) window.denied = m.code
+      })
+      signal.send(
+        JSON.stringify({
+          op: 'offer',
+          target,
+          request: 9001,
+          video: true,
+          sdp: window.oldSubscription,
+        }),
+      )
+      delete window.oldSubscription
+    },
+    await student.evaluate(() => member),
+  )
+  await teacher.waitForFunction(() => window.denied === 'negotiation')
+  assert.match(await metrics(), /rtc_sfu_links 3\b/)
   console.log('classroom gate OK')
   await teacher.click('#share')
   await teacher.getByText('Stop sharing', { exact: true }).waitFor()

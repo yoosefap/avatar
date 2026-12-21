@@ -147,3 +147,150 @@ test('two fresh healthy audio windows restore low video but never jump to full q
     assert.equal(nextLevel(clean, read(9)), 2)
   }
 })
+
+test('severe sustained audio loss acts within a window, unlike a small sample or isolated video loss', () => {
+  function step(kind, packets, lost) {
+    const link = {}
+    const read = (n) =>
+      measure(
+        link,
+        new Map([
+          [
+            'track',
+            {
+              id: 'track',
+              type: 'inbound-rtp',
+              kind,
+              packetsReceived: n * packets,
+              packetsLost: n * lost,
+            },
+          ],
+        ]),
+        false,
+      )
+    read(0)
+    return nextLevel(link, read(1))
+  }
+  assert.equal(step('audio', 35, 15), 2)
+  assert.equal(step('audio', 12, 4), 0)
+  assert.equal(step('video', 35, 15), 0)
+  const bad = { severeAudio: true, loss: 0.25 }
+  const link = {}
+  assert.equal(nextLevel(link, bad), 2)
+  assert.equal(link.urgent, true)
+  assert.equal(nextLevel(link, { freshAudio: true }), 2)
+  assert.equal(link.urgent, false)
+  assert.equal(nextLevel(link, bad), 2)
+  assert.equal(nextLevel(link, bad), 3)
+})
+
+test('one blackout split across windows does not pause recovering video', () => {
+  const link = {}
+  function sample(
+    timestamp,
+    last,
+    packetsReceived,
+    packetsLost,
+    concealedSamples,
+  ) {
+    const report = {
+      id: 'a',
+      kind: 'audio',
+      type: 'inbound-rtp',
+      timestamp,
+      lastPacketReceivedTimestamp: last,
+      packetsReceived,
+      packetsLost,
+      totalSamplesReceived: timestamp * 48,
+      concealedSamples,
+    }
+    return nextLevel(link, measure(link, new Map([['a', report]]), false))
+  }
+  assert.equal(sample(1000, 995, 50, 0, 0), 0)
+  assert.equal(sample(3000, 2100, 105, 0, 43200), 2)
+  assert.equal(sample(4000, 2100, 105, 0, 91200), 2)
+  assert.equal(sample(5000, 4990, 125, 125, 120000), 2)
+  assert.equal(sample(6000, 5990, 175, 125, 120000), 2)
+})
+
+test('resuming a muted video does not mistake the sequence gap for loss', () => {
+  const link = { paused: true }
+  function read(received, lost, audioLost) {
+    return measure(
+      link,
+      new Map(
+        ['audio', 'video'].map((kind) => [
+          kind,
+          {
+            id: kind,
+            kind,
+            type: 'inbound-rtp',
+            packetsReceived: received,
+            packetsLost: kind === 'video' ? lost : audioLost,
+          },
+        ]),
+      ),
+      false,
+    )
+  }
+  read(40, 0, 0)
+  link.paused = false
+  link.videoGap = true
+  assert.equal(read(80, 400, 10).loss, 0.2)
+  assert.equal(read(120, 440, 10).loss, 0.5)
+})
+
+test('video budget follows pin, presentation and sustained voice, respecting opt-outs', async () => {
+  const { selectedVideos, speakerTracker } =
+    await import('../apps/web/subscriptions.js')
+  const rows = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, level: 0 }))
+  const speaker = speakerTracker()
+  assert.equal(speaker('d', 0), undefined)
+  assert.equal(speaker('d', 1000), undefined)
+  assert.equal(speaker('d', 2000), 'd')
+  assert.equal(speaker('b', 3000), 'd')
+  rows[2].sharing = true
+  assert.deepEqual([...selectedVideos(rows, 'e', 'd', 0)], ['e', 'c', 'd'])
+  assert.deepEqual([...selectedVideos(rows, 'e', 'd', 2)], ['e'])
+  rows[4].audioOnly = true
+  rows[3].level = 3
+  assert.deepEqual([...selectedVideos(rows, 'e', 'd', 0)], ['c', 'a', 'b'])
+  assert.equal(selectedVideos(rows, 'e', 'd', 3).size, 0)
+})
+
+test('P2P feedback coalesces overlapping encoder changes and keeps stricter local limits', async () => {
+  const { applyDirectBudget } = await import('../apps/web/quality.js')
+  const history = []
+  let resume
+  const blocked = new Promise((resolve) => {
+    resume = resolve
+  })
+  const video = {
+    track: { readyState: 'live' },
+    getParameters: () => ({ encodings: [{}] }),
+    async setParameters(params) {
+      const enc = params.encodings[0]
+      history.push(enc.active ? enc.maxBitrate : 0)
+      if (history.length === 1) await blocked
+    },
+  }
+  const link = {
+    senders: { video },
+    pc: { connectionState: 'connected' },
+    localLevel: 1,
+    remoteLevel: 3,
+    remoteUntil: Infinity,
+  }
+  const first = applyDirectBudget(link, 0, false)
+  link.remoteLevel = 0
+  await applyDirectBudget(link, 0, false)
+  await applyDirectBudget(link, 2, false)
+  assert.deepEqual(history, [0])
+  resume()
+  await first
+  assert.deepEqual(history, [0, 165000])
+  link.remoteLevel = 3
+  link.remoteUntil = -1
+  await applyDirectBudget(link, 0, false)
+  assert.deepEqual(history, [0, 165000, 420000])
+})

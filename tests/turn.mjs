@@ -41,6 +41,7 @@ const loop = '127.0.0.1'
 const proxy = createSocket('udp4')
 const routes = new Map()
 let loss = 0,
+  burst = false,
   closing = false,
   delay = false,
   delayed = 0,
@@ -57,7 +58,8 @@ proxy.on('message', (data, src) => {
       if (peer.port !== 13478 || peer.address !== loop) return
       // Drop only TURN ChannelData, leaving allocation and permission messages untouched.
       if ((msg[0] & 0xc0) === 0x40) {
-        if (++total % loss === 0) {
+        total++
+        if (total % loss === 0 || (burst && total % 12 < 3)) {
           dropped++
           return
         }
@@ -104,11 +106,25 @@ async function open(url, name, mode = 'sfu') {
   await p.waitForSelector('#call:visible')
   return p
 }
-async function sample(p) {
-  return p.evaluate(async () => {
+async function observeFrames(p) {
+  await p.locator('.tile video').nth(1).waitFor({ state: 'attached' })
+  await p.evaluate(() => {
+    const video = document.querySelectorAll('.tile video')[1]
+    window.presented = 0
+    function frame() {
+      window.presented++
+      video.requestVideoFrameCallback(frame)
+    }
+    video.requestVideoFrameCallback(frame)
+  })
+}
+async function sample(p, direct = false) {
+  return p.evaluate(async (direct) => {
     const result = {
       paths: 0,
       audio: 0,
+      emitted: 0,
+      presented: window.presented || 0,
       video: 0,
       loss: 0,
       states: peers.map((pc) => pc.iceConnectionState),
@@ -123,21 +139,25 @@ async function sample(p) {
             remote = stats.get(pair.remoteCandidateId)
           if (
             local.candidateType !== 'relay' ||
-            remote.port < 46100 ||
-            remote.port > 46163
+            (direct
+              ? remote.candidateType !== 'relay'
+              : remote.port < 46100 || remote.port > 46163)
           )
             throw Error('wrong ICE route')
           result.paths++
         }
         if (s.type === 'inbound-rtp') {
-          if (s.kind === 'audio') result.audio += s.packetsReceived
+          if (s.kind === 'audio') {
+            result.audio += s.packetsReceived
+            result.emitted += s.jitterBufferEmittedCount || 0
+          }
           result.video += s.framesDecoded || 0
           result.loss += s.packetsLost || 0
         }
       }
     }
     return result
-  })
+  }, direct)
 }
 try {
   await wait(300)
@@ -154,11 +174,12 @@ try {
   const a = await open(base, 'A'),
     c = await open(a.url(), 'B')
   for (const p of [a, c]) {
+    await observeFrames(p)
     await p.click('#diagnose')
     await p.selectOption('#network', 'lab')
     await p.click('#beginTest')
   }
-  const read = () => Promise.all([a, c].map(sample))
+  const read = () => Promise.all([a, c].map((p) => sample(p)))
   for (let i = 0; i < 30; i++) {
     await wait(500)
     if (
@@ -169,6 +190,15 @@ try {
   const start = await read()
   console.log('relay', start, { total, routes: routes.size })
   assert(start.every((r) => r.paths === 2 && r.audio > 15 && r.video > 3))
+  for (const p of [a, c])
+    assert(
+      await p.evaluate(() =>
+        peers.every((pc) =>
+          pc.remoteDescription?.sdp.includes('useinbandfec=1'),
+        ),
+      ),
+      'Opus FEC negotiation',
+    )
   loss = 7
   await wait(11000)
   const paused = await read()
@@ -187,8 +217,30 @@ try {
         r.audio > paused[i].audio,
     ),
   )
-  // Three recovery levels need at least twelve clean two-second samples.
-  // Allow for delayed RTCP feedback and encoder ramp-up on shared runners.
+  async function firstVideo(before, label, poll = read) {
+    const start = performance.now()
+    let rows
+    do {
+      await wait(250)
+      rows = await poll()
+      if (
+        rows.every(
+          (r, i) =>
+            r.video > before[i].video &&
+            r.presented > before[i].presented &&
+            r.emitted > before[i].emitted,
+        )
+      ) {
+        console.log(
+          label,
+          'both decoded, presented and emitted audio in ms',
+          Math.round(performance.now() - start),
+        )
+        return rows
+      }
+    } while (performance.now() - start < 30000)
+    throw Error(label + ' presentation timeout')
+  }
   const recovered = (rows) =>
     rows.every(
       (r, i) =>
@@ -198,6 +250,7 @@ try {
         r.quality.includes('Normal'),
     )
   const started = performance.now()
+  await firstVideo(impaired, 'periodic')
   let end
   do {
     await wait(1000)
@@ -205,6 +258,27 @@ try {
   } while (!recovered(end) && performance.now() - started < 50000)
   console.log('restored', end, Math.round(performance.now() - started), 'ms')
   assert(recovered(end))
+  const beforeBurst = dropped
+  burst = true
+  await wait(7000)
+  const middle = await read()
+  await wait(3000)
+  const severe = await read()
+  burst = false
+  console.log('burst loss', severe, { dropped: dropped - beforeBurst })
+  assert(
+    dropped > beforeBurst &&
+      severe.every(
+        (r, i) =>
+          r.audio > middle[i].audio &&
+          r.emitted > middle[i].emitted &&
+          r.video === middle[i].video &&
+          r.quality.includes('Audio first') &&
+          r.paths === 2 &&
+          r.loss > end[i].loss,
+      ),
+  )
+  await firstVideo(severe, 'burst')
   delay = true
   await wait(8000)
   const slow = await read()
@@ -256,6 +330,35 @@ try {
   const caller = await open(base, 'C', 'p2p')
   const receiver = await open(caller.url(), 'D')
   await relayHandover(caller, receiver)
+  const pair = [caller, receiver]
+  await Promise.all(pair.map(observeFrames))
+  const readDirect = () => Promise.all(pair.map((p) => sample(p, true)))
+  const directBefore = await readDirect()
+  const initialDrops = dropped
+  burst = true
+  await wait(8000)
+  const during = await readDirect()
+  await wait(2500)
+  const impairedDirect = await readDirect()
+  burst = false
+  console.log('P2P burst', impairedDirect, { dropped: dropped - initialDrops })
+  assert(
+    dropped > initialDrops &&
+      impairedDirect.every(
+        (r, i) =>
+          r.paths === 1 &&
+          r.audio > during[i].audio &&
+          r.emitted > during[i].emitted &&
+          r.loss > directBefore[i].loss &&
+          r.quality.includes('Audio first'),
+      ),
+  )
+  const recoveredDirect = await firstVideo(
+    impairedDirect,
+    'P2P burst',
+    readDirect,
+  )
+  assert(recoveredDirect.every((r) => r.paths === 1 && r.states.length === 1))
   // Simulate a restart with no fresh allocation while the old relay works.
   const offerer =
     (await caller.evaluate(() => peers[0].localDescription.type)) === 'offer'

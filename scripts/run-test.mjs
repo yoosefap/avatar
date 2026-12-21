@@ -43,7 +43,9 @@ try {
       ? '../experiments/browser-interoperability/echo.mjs'
       : process.argv.includes('--hybrid')
         ? '../tests/hybrid.mjs'
-        : '../tests/call.mjs'
+        : process.argv.includes('--scale')
+          ? '../tests/scale.mjs'
+          : '../tests/call.mjs'
   )
 } finally {
   server.kill()

@@ -1,5 +1,6 @@
 import { frameGate } from './frames.js'
-import { continuity, stalled } from './continuity.js'
+import { continuity, stalled, needsKeyframe } from './continuity.js'
+import { selectedVideos, speakerTracker } from './subscriptions.js'
 import { ui, t, english } from './ui.js'
 import { captureMeeting } from './recorder.js'
 import { directLink } from './direct.js'
@@ -8,7 +9,12 @@ let direct, transitionTimer, readyEpoch
 let resumeToken,
   reconnectTimer,
   lastSignal = 0
-import { measure, applySender, nextLevel } from './quality.js'
+import {
+  measure,
+  applySender,
+  applyDirectBudget,
+  nextLevel,
+} from './quality.js'
 const $ = (id) => document.getElementById(id)
 export function startSession() {
   if (english) {
@@ -84,8 +90,8 @@ export function startSession() {
         )
       : on
         ? t(
-            'ارسال صدا و تصویر با اجازهٔ مدرس است.',
-            'Only the teacher can grant publishing access.',
+            'کلاس تا ۱۶ نفر. در کلاس کامل، مدرس و دو نفر دیگر می‌توانند هم‌زمان صحبت کنند.',
+            'Up to 16 participants. In a full class, the teacher and two guests can publish at once.',
           )
         : $('topology').value !== 'sfu'
           ? t(
@@ -319,6 +325,7 @@ export function startSession() {
     box.onclick = () => {
       focus = focus === id ? '' : id
       layout()
+      updateVideos()
     }
     box.onkeydown = (e) => {
       if (e.key === 'Enter') box.click()
@@ -332,6 +339,53 @@ export function startSession() {
       tile.box.classList.toggle('focus', id === focus)
     if (tiles.has(focus)) $('grid').prepend(tiles.get(focus).box)
   }
+  let speaker,
+    trackSpeaker = speakerTracker()
+  function updateVideos() {
+    if (!ui.online || state?.route !== 'sfu' || ws?.readyState !== 1) return
+    const rows = []
+    for (const [id, link] of links) {
+      const m = state.members[id]
+      if (
+        !m?.allowed ||
+        id === 'self' ||
+        link.pc.connectionState !== 'connected'
+      )
+        continue
+      rows.push({
+        id,
+        sharing: m.sharing,
+        level: link.level || 0,
+        audioOnly: audioOnly.has(id) || (!m.sharing && m.camera === false),
+      })
+    }
+    const selected = selectedVideos(
+      rows,
+      focus,
+      speaker,
+      Number($('budget').value),
+    )
+    for (const { id } of rows) {
+      const link = links.get(id)
+      const pause = !selected.has(id)
+      if (pause === link.requestedPause) continue
+      send({ op: 'video', target: id, on: !pause })
+      link.requestedPause = pause
+    }
+  }
+  function applyFeedback() {
+    const current = direct
+    if (current?.pc.connectionState === 'connected' && state?.route === 'p2p') {
+      applyDirectBudget(current, Number($('budget').value), !!display).catch(
+        () => {
+          if (direct === current)
+            note(t('تغییر کیفیت پشتیبانی نشد', 'Adaptation unavailable'))
+        },
+      )
+    }
+    updateVideos()
+  }
+  $('budget').onchange = applyFeedback
   function source(k) {
     return k === 'video' && display ? display : track(k) || null
   }
@@ -346,7 +400,9 @@ export function startSession() {
     const tile = tiles.get(id),
       m = state?.members[id]
     if (!tile || !m) return
-    const audio = audioOnly.has(id) || links.get(id)?.paused
+    const audio =
+      audioOnly.has(id) ||
+      (links.get(id)?.paused && (m.sharing || m.camera !== false))
     const visible = !!m.allowed && !audio && (m.sharing || m.camera !== false)
     tile.frames.show(
       stream,
@@ -462,6 +518,12 @@ export function startSession() {
       return
     }
     for (const target of ['self', ...ids]) {
+      if (state.classroom && target !== 'self' && !members[target].allowed) {
+        drop(target)
+        const tile = tiles.get(target)
+        if (tile) tile.frames.show(null, false)
+        continue
+      }
       if (!links.has(target))
         connect(target).catch(() => {
           if (state?.epoch === epoch && epoch) send({ op: 'abort', epoch })
@@ -479,25 +541,30 @@ export function startSession() {
       if (direct || previous === 'P2P')
         note(t('ادامهٔ تماس از طریق سرور', 'Call now on SFU'))
       closeDirect()
+      updateVideos()
     }
   }
 
-  function drop(target, notify = false) {
+  function drop(target) {
     const l = links.get(target)
     if (!l) return
     links.delete(target)
     clearTimeout(l.timer)
     l.pc.close()
-    if (notify && l.sent) send({ op: 'drop', target })
   }
   async function connect(target) {
     const up = target === 'self',
       pc = new RTCPeerConnection(ice),
       request = ++serial
-    const link = { pc, request, senders: {}, stream: new MediaStream() }
+    const link = {
+      pc,
+      request,
+      senders: {},
+      stream: new MediaStream(),
+      requestedPause: false,
+    }
     links.set(target, link)
-    const video = up || !audioOnly.has(target)
-    for (const k of video ? kinds : ['audio']) {
+    for (const k of kinds) {
       const tr = pc.addTransceiver(k, {
         direction: up ? 'sendonly' : 'recvonly',
       })
@@ -533,6 +600,7 @@ export function startSession() {
       } else if (pc.connectionState === 'connected' && !link.restarting) {
         clearTimeout(link.timer)
         link.timer = null
+        if (!up) updateVideos()
       }
       if (up && pc.connectionState === 'connected') {
         retry = 0
@@ -541,8 +609,13 @@ export function startSession() {
     }
     await pc.setLocalDescription(await pc.createOffer())
     if (links.get(target) !== link) return
-    link.sent = true
-    send({ op: 'offer', request, target, sdp: pc.localDescription.sdp, video })
+    send({
+      op: 'offer',
+      request,
+      target,
+      sdp: pc.localDescription.sdp,
+      video: true,
+    })
   }
   $('listen').onclick = () => {
     $('listen').hidden = true
@@ -568,6 +641,16 @@ export function startSession() {
       : t('قفل اتاق', 'Lock room')
     $('members').replaceChildren()
     $('total').textContent = Object.keys(state.members).length
+    const publishing = Object.values(state.members).filter(
+      (m) => m.allowed,
+    ).length
+    $('publishers').hidden = !state.classroom
+    $('publishers').textContent =
+      t('اجازهٔ ارسال', 'Publishing') +
+      ' · ' +
+      publishing +
+      ' / ' +
+      state.publisherLimit
     for (const [id, tile] of tiles)
       if (!state.members[id]) {
         drop(id)
@@ -586,6 +669,7 @@ export function startSession() {
         (m.host ? t(' · میزبان', ' · Host') : '')
       tile.letter.textContent = Array.from(m.name)[0]
       tile.label.textContent = label
+      tile.box.hidden = state.classroom && !m.allowed && publishing > 0
       const badge = el('i', Array.from(m.name)[0])
       badge.setAttribute('aria-hidden', 'true')
       row.append(badge, el('span', label))
@@ -598,16 +682,14 @@ export function startSession() {
         if (state.route === 'sfu' && links.has(id))
           attach(id, links.get(id).stream)
         showRemote(id, tile.video.srcObject)
-        if (state.route === 'sfu')
+        if (state.route === 'sfu' && m.allowed)
           action(
             audioOnly.has(id)
               ? t('تصویر', 'Video')
               : t('فقط صدا', 'Audio only'),
             () => {
               if (!audioOnly.delete(id)) audioOnly.add(id)
-              drop(id, true)
-              tile.video.srcObject = null
-              connect(id).catch(() => note(errors.negotiation))
+              updateVideos()
               render()
             },
           )
@@ -632,6 +714,10 @@ export function startSession() {
     locked: t('اتاق قفل است', 'Room locked'),
     expired: t('دعوت معتبر نیست', 'Invite expired'),
     full: t('اتاق پر است', 'Room full'),
+    publisher_limit: t(
+      'برای اجازه به نفر بعد، ارسال یکی از افراد را قطع کنید',
+      'Revoke one publishing grant first',
+    ),
     denied: t('اجازه ندارید', 'Access denied'),
     negotiation: t('خطای اتصال رسانه', 'Media negotiation failed'),
   }
@@ -645,6 +731,7 @@ export function startSession() {
         if (direct?.target === m.from && state?.route === 'p2p') {
           direct.remoteLevel = m.level
           direct.remoteUntil = performance.now() + 15000
+          applyFeedback()
         }
         break
       case 'direct':
@@ -666,6 +753,8 @@ export function startSession() {
           retry = 0
           lastCamera = undefined
           ui.online = true
+          for (const link of links.values()) link.requestedPause = undefined
+          if (direct) direct.limit = undefined
           if (mine()?.recording && !recorder) send({ op: 'record', on: false })
           field.resumed()
           note(t('ارتباط با اتاق بازیابی شد', 'Session resumed'))
@@ -702,7 +791,7 @@ export function startSession() {
         } else if (!old?.allowed && old) {
           note(t('اکنون می‌توانید میکروفون را وصل کنید', 'You may now unmute'))
         }
-        if (!tiles.has(focus)) focus = ''
+        if (!m.members[focus]?.allowed) focus = ''
         if (!focus)
           focus = Object.keys(m.members).find((k) => m.members[k].sharing) || ''
         syncRoute()
@@ -712,8 +801,10 @@ export function startSession() {
       case 'video': {
         const l = links.get(m.target)
         if (l) {
+          if (l.paused && m.on) l.videoGap = true
           l.paused = !m.on
-          l.previous = undefined
+          l.decode = undefined
+          l.flow = undefined
         }
         const tile = tiles.get(m.target)
         if (tile) showRemote(m.target, tile.video.srcObject)
@@ -771,6 +862,8 @@ export function startSession() {
     readyEpoch = null
     closeDirect()
     audioOnly.clear()
+    speaker = undefined
+    trackSpeaker = speakerTracker()
     for (const key of links.keys()) drop(key)
     for (const tile of tiles.values()) tile.frames.dispose()
     tiles.clear()
@@ -1089,24 +1182,11 @@ export function startSession() {
         current.limit = receive
         current.refresh = now + 6000
       }
-      const outbound = Math.max(
-        manual,
-        nextLevel(current, up),
-        now < current.remoteUntil ? current.remoteLevel : 0,
-      )
+      current.localLevel = nextLevel(current, up)
+      const outbound = await applyDirectBudget(current, manual, !!display)
       worst = Math.max(receive, outbound)
-      await applySender(current, outbound, !!display)
       if (down.volume > peak) active = current.target
     }
-    const preferred =
-      focus && focus !== uid
-        ? focus
-        : [...links.keys()].find(
-            (id) =>
-              id !== 'self' &&
-              !audioOnly.has(id) &&
-              state?.members[id]?.allowed,
-          )
     for (const [id, link] of links) {
       if (link.pc.connectionState !== 'connected') continue
       const up = id === 'self'
@@ -1139,21 +1219,25 @@ export function startSession() {
           peak = sample.volume
           active = id
         }
-        if (!audioOnly.has(id)) {
-          const pause =
-            level === 3 ||
-            (level === 2 &&
-              links.size > 2 &&
-              id !== preferred &&
-              !state?.members[id]?.sharing)
-          if (pause !== !!link.requestedPause) {
-            send({ op: 'video', target: id, on: !pause })
-            link.requestedPause = pause
-          }
-        }
+        const member = state?.members[id]
+        if (
+          ui.online &&
+          state?.route === 'sfu' &&
+          member?.allowed &&
+          (member.sharing || member.camera !== false) &&
+          !link.paused &&
+          !link.requestedPause &&
+          level !== 3 &&
+          !document.hidden
+        ) {
+          if (needsKeyframe(link, stats, performance.now()))
+            send({ op: 'keyframe', target: id })
+        } else link.decode = undefined
       }
     }
     if (session !== uid || roster !== state) return
+    speaker = trackSpeaker(active, performance.now())
+    updateVideos()
     const count = field.record(uid, state, reports, worst, rtt, loss)
     if (count) {
       $('saveTest').disabled = false
@@ -1192,7 +1276,10 @@ export function startSession() {
     } catch {
       if (uid) note(t('آمار شبکه در دسترس نیست', 'Network stats unavailable'))
     } finally {
-      setTimeout(schedule, 2000)
+      const recovering = [direct?.down, direct, ...links.values()].some(
+        (link) => link?.level === 3 || link?.urgent,
+      )
+      setTimeout(schedule, recovering ? 1000 : 2000)
     }
   }
   schedule()

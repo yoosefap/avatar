@@ -20,3 +20,5 @@
 [0022 · Quality during ICE path changes](0022-path-quality.md)
 
 [0023 · Audio-based recovery](0023-audio-recovery.md)
+
+[0024 · Bounded subscriptions and recovery](0024-selective-subscriptions.md)

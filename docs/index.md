@@ -18,3 +18,5 @@
 [Quality during ICE path changes](adr/0022-path-quality.md)
 
 [Low-rate video recovery](adr/0023-audio-recovery.md)
+
+[Classroom admission, video selection and severe loss](adr/0024-selective-subscriptions.md)
