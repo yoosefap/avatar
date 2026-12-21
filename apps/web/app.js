@@ -11,6 +11,7 @@ let resumeToken,
   lastSignal = 0
 import {
   measure,
+  tunePlayout,
   applySender,
   applyDirectBudget,
   nextLevel,
@@ -228,7 +229,12 @@ export function startSession() {
               height: { ideal: 360 },
               frameRate: { ideal: 24 },
             }
-          : {}),
+          : {
+              channelCount: { ideal: 1 },
+              echoCancellation: { ideal: true },
+              noiseSuppression: { ideal: true },
+              autoGainControl: { ideal: true },
+            }),
         ...(id ? { deviceId: { exact: id } } : {}),
       },
     })
@@ -1167,6 +1173,7 @@ export function startSession() {
         checkPath(true)
       }
       const down = measure((current.down ??= {}), stats, false)
+      tunePlayout(current, down)
       const up = measure(current, stats, true)
       rtt = up.rtt
       relay = up.relay
@@ -1205,6 +1212,7 @@ export function startSession() {
         checkPath(true)
       }
       const sample = measure(link, stats, up)
+      if (!up) tunePlayout(link, sample)
       relay ||= sample.relay
       rtt = Math.max(rtt, sample.rtt)
       loss = Math.max(loss, sample.loss)

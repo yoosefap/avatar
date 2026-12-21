@@ -3,6 +3,58 @@ import assert from 'node:assert/strict'
 import { fieldLog } from '../apps/web/field.js'
 import { applySender, measure, nextLevel } from '../apps/web/quality.js'
 
+test('local report keeps late corrections and counts ICE changes without exposing pair IDs', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1000 })
+  const log = fieldLog(),
+    pc = {}
+  log.start('lab')
+  function step(n, lost, id) {
+    t.mock.timers.tick(1000)
+    const stats = new Map([
+      ['t', { type: 'transport', selectedCandidatePairId: id }],
+      [id, { type: 'candidate-pair' }],
+      [
+        'a',
+        {
+          type: 'inbound-rtp',
+          kind: 'audio',
+          id: 'a',
+          packetsReceived: n * 50,
+          packetsLost: lost,
+          packetsDiscarded: n,
+          jitterBufferEmittedCount: n * 48000,
+          jitterBufferDelay: n * 2400,
+        },
+      ],
+    ])
+    log.record(
+      'a',
+      { route: 'p2p', members: { a: {}, b: {} } },
+      [[pc, stats]],
+      0,
+      0,
+      0,
+    )
+  }
+  step(0, 0, 'PRIVATE1')
+  step(1, 4, 'PRIVATE1')
+  step(2, 2, 'PRIVATE2')
+  step(0, 0, 'PRIVATE2')
+  const { rows } = log.report()
+  assert.deepEqual(
+    rows.map((r) => r.audioLost),
+    [null, 4, -2, null],
+  )
+  assert.deepEqual(
+    rows.map((r) => r.pathChanges),
+    [0, 0, 1, 0],
+  )
+  assert.equal(rows[2].discarded, 1)
+  assert.equal(rows[2].bufferDelayMs / rows[2].emitted, 50)
+  assert.equal(rows[3].baseline, true)
+  assert(!JSON.stringify(rows).includes('PRIVATE'))
+})
+
 test('concealment triggers protection only across sustained audio windows', () => {
   const link = {}
   const sample = (n, c) =>
@@ -41,6 +93,8 @@ test('prioritize speech even without a camera', async () => {
   const link = { senders: { audio, video: { track: null } } }
   await applySender(link, 3, false)
   assert.equal(params.encodings[0].priority, 'high')
+  assert.equal(params.encodings[0].maxBitrate, 16000)
+  await applySender(link, 2, false)
   assert.equal(params.encodings[0].maxBitrate, 24000)
   await applySender(link, 0, false)
   assert.equal(params.encodings[0].maxBitrate, 48000)

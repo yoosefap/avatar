@@ -1,6 +1,97 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { classify, measure, nextLevel } from '../apps/web/quality.js'
+import {
+  classify,
+  measure,
+  nextLevel,
+  tunePlayout,
+} from '../apps/web/quality.js'
+
+test('audio playout isolates late packets, loss, resets and path changes', () => {
+  const changes = []
+  const audio = {
+    track: { kind: 'audio' },
+    set jitterBufferTarget(v) {
+      changes.push(v)
+    },
+  }
+  const link = {
+    pc: { getReceivers: () => [{ track: { kind: 'video' } }, audio] },
+  }
+  function read(received, lost, discarded, pair = 'a') {
+    const stats = new Map([
+      ['t', { type: 'transport', selectedCandidatePairId: pair }],
+      [
+        'a1',
+        {
+          type: 'inbound-rtp',
+          id: 'a1',
+          kind: 'audio',
+          packetsReceived: received,
+          packetsLost: lost,
+          packetsDiscarded: discarded,
+          jitter: 0,
+        },
+      ],
+      [
+        'v1',
+        {
+          type: 'inbound-rtp',
+          id: 'v1',
+          kind: 'video',
+          packetsReceived: received,
+          packetsLost: received,
+          jitter: 0.2,
+        },
+      ],
+    ])
+    tunePlayout(link, measure(link, stats, false))
+  }
+  read(0, 0, 0)
+  read(100, 0, 0)
+  read(110, 40, 9)
+  assert.deepEqual(changes, [])
+  read(200, 50, 9)
+  read(300, 50, 11)
+  read(400, 60, 11)
+  read(500, 60, 11)
+  read(600, 60, 11)
+  read(0, 0, 0)
+  read(100, 0, 0)
+  read(200, 0, 0)
+  assert.deepEqual(changes, [60, 100])
+  read(300, 0, 0)
+  read(400, 0, 5)
+  read(500, 50, 10, 'b')
+  assert.deepEqual(changes, [60, 100, null, 100, null])
+})
+
+test('playout hints are optional and avoid stale pressure during outages', () => {
+  const jitter = { freshAudio: true, audioJitter: 0.04 }
+  const receiver = { track: { kind: 'audio' } }
+  const link = { pc: { getReceivers: () => [receiver] } }
+  tunePlayout(link, jitter)
+  assert(!('jitterBufferTarget' in receiver))
+  Object.defineProperty(receiver, 'jitterBufferTarget', {
+    configurable: true,
+    set() {
+      throw Error('unsupported')
+    },
+  })
+  tunePlayout(link, jitter)
+  assert.equal(link.playout, undefined)
+  Object.defineProperty(receiver, 'jitterBufferTarget', {
+    value: null,
+    writable: true,
+  })
+  tunePlayout(link, { ...jitter, starved: true })
+  assert.equal(receiver.jitterBufferTarget, null)
+  tunePlayout(link, jitter)
+  assert.equal(receiver.jitterBufferTarget, 100)
+  for (let i = 0; i < 5; i++)
+    tunePlayout(link, { freshAudio: true, audioJitter: 0.025 })
+  assert.equal(receiver.jitterBufferTarget, 100)
+})
 
 test('loss uses intervals and handles resets', () => {
   const link = {}

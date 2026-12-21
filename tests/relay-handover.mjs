@@ -11,11 +11,15 @@ async function inspect(page) {
       throw Error('relay policy required')
     const stats = await pc.getStats()
     let audio = 0,
+      emitted = 0,
       video = 0,
       via
     for (const s of stats.values()) {
       if (s.type === 'inbound-rtp') {
-        if (s.kind === 'audio') audio += s.packetsReceived
+        if (s.kind === 'audio') {
+          audio += s.packetsReceived
+          emitted += s.jitterBufferEmittedCount || 0
+        }
         if (s.kind === 'video') video += s.framesDecoded || 0
       }
       if (s.type === 'transport' && s.selectedCandidatePairId) {
@@ -30,7 +34,7 @@ async function inspect(page) {
       }
     }
     return via && pc.connectionState === 'connected'
-      ? { audio, video, via }
+      ? { audio, emitted, video, via }
       : null
   })
 }
@@ -42,7 +46,11 @@ async function increasing(pair, protocol) {
     const next = await Promise.all(pair.map(inspect))
     if (
       next.every(
-        (s, i) => s && s.audio > prev[i]?.audio && s.video > prev[i]?.video,
+        (s, i) =>
+          s &&
+          s.audio > prev[i]?.audio &&
+          s.emitted > prev[i]?.emitted &&
+          s.video > prev[i]?.video,
       )
     ) {
       if (protocol)

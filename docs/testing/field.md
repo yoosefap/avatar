@@ -1,17 +1,37 @@
-# آزمون دو دستگاه روی اینترنت‌های متفاوت
+# Compare two devices on different networks
 
-۱. از [راهنمای استقرار](../deployment/internet.md) برای آماده‌سازی HTTPS و TURN خودتان استفاده کنید. ساعت دو دستگاه را همگام کنید. روی هر دو وسیله هدفون بگذارید. اینترنت همراه را روی گوشی فعال و وای‌فای آن را خاموش کنید. رایانه باید از اینترنت دیگری استفاده کند.
+The browser stores optional call diagnostics locally. Use two physical devices for field evidence and the [network lab](network.md) for controlled impairments. Obtain permission from participants before collecting or transferring reports.
 
-۲. یک جلسهٔ دونفره بسازید و لینک دعوت را فقط به شرکت‌کنندهٔ مجاز برسانید. صدا و حرکت تصویر را در هر دو جهت بررسی کنید. در هر دو مرورگر «آزمون تماس» را بزنید، شبکه را انتخاب کنید و «شروع آزمون» را بزنید. دست‌کم ۶۰ ثانیه صحبت و حرکت کنید. گزارش را از «گزارش آزمون» روی هر دو دستگاه پیش از خروج ذخیره کنید. در صورت تمایل همین سناریو را با SFU و سیاست relay در اتاق جدید تکرار کنید.
+## Collect a pair of reports
 
-۳. دو فایل را خصوصی به پوشهٔ محلی .lab منتقل کنید و مقایسه را اجرا کنید.
+1. Set up [HTTPS and media routing](../deployment/internet.md). Synchronize the clocks. Use headphones. Connect the computer to one Internet service and the phone to cellular data with Wi-Fi off.
+2. Create a private Direct call. Check intelligible speech and moving video in both directions. If one direction fails at startup, record the failure separately.
+3. In both browsers open **Test call**, select the starting network and choose **Start test**. Keep the tabs visible. Speak and move for at least 60 seconds. Note any silence, distorted speech, frozen picture or manual intervention. Use the [handover checklist](handover.md) for a network change.
+4. Choose **Save JSON** on both devices before leaving. Transfer the files privately into the local, ignored `.lab` directory. Repeat in a fresh Server (SFU) room or with a relay-only policy to compare paths. Label each pair by build and scenario outside the JSON.
 
 ```powershell
 cargo run --locked --example compare -- .lab/pc.json .lab/phone.json
 ```
 
-هر گزارش تا ۴۵۰ نمونه با فاصلهٔ معمول دو ثانیه و هنگام بازیابی حدود یک ثانیه، شامل زمان، شناسهٔ موقت طرفین و آمار تجمیعی است. فایل‌ها شامل صدا، تصویر، متن گفتگو، SDP، نشانی IP و لینک ورود نیستند. پس از بررسی آن‌ها را طبق سیاست نگهداری خودتان پاک کنید. نوع اینترنت انتخاب کاربر است و هویت دستگاه را اثبات نمی‌کند.
+A packaged Windows comparator can also run as `.\compare.exe pc.json phone.json`. It reads files offline. Keep the reports private and delete them according to your retention policy.
 
-ابزار، بازه‌های دونفره با شناسه‌های متناظر، مسیر یکسان و حداکثر اختلاف زمانی ۱٫۵ ثانیه را یک‌به‌یک جفت می‌کند. بازه‌های شروع شمارنده و انتقال کنار گذاشته می‌شوند. برای قبولی حداقلی باید دست‌کم در سه بازه روی هر دو دستگاه بستهٔ صوتی و فریم رمزگشایی‌شده دریافت شود. قبولی به معنی تماس بی‌وقفه نیست. هنگام قطع سیگنالینگ ممکن است اصلاً نمونه‌ای ثبت نشود. اعداد مربوط به سکوت، دوربین خاموش یا اشتراک صفحه را با توجه به وضعیت تماس بخوانید.
+## What a report contains
 
-RTT p95 صدک ۹۵ تأخیر رفت‌وبرگشت‌های غیرصفر است. peak RTP payload بیشترین نرخ میانگین ارسال دادهٔ رسانه در یک بازه است. concealed درصد نمونه‌های صوتی جبران‌شده توسط گیرنده است. freezes مجموع زمان توقف گزارش‌شده توسط مرورگر است. None یعنی داده در دسترس نبود. زمان ثبت‌شدهٔ توقف لزوماً مکث فعال یا تمام مدت قطع ارتباط را پوشش نمی‌دهد.
+Version 1 accepts up to 450 samples per report and files of at most 512,000 bytes. Sampling usually occurs every two seconds and can accelerate to one second during impairment. Reports contain timestamps, temporary member IDs, a self-reported starting network, route and aggregate metrics. No audio, video, message text, SDP, IP addresses, candidate IDs, invite links or credentials are exported.
+
+The comparator matches two-person windows one-to-one with reciprocal member IDs, the same route and timestamps within 1.5 seconds. It skips baseline and switching windows. A minimum pass requires three matched windows with incoming audio packets and decoded video on both devices. An audio-only test cannot meet that video requirement. Reconnection, background tabs and clock changes can leave gaps. A pass cannot establish uninterrupted playback.
+
+| Signal | Interpretation |
+| --- | --- |
+| `audio`, `video` | Incoming audio packets and decoded frames during the interval. Check actual playback separately. |
+| `lossPct`, `jitterMs` | Worst applicable loss across media and maximum sampled inbound audio jitter. |
+| `audioLost` | Signed change in cumulative audio RTP loss. Late arrivals can reduce this counter. The comparator sums corrections before clamping the total loss at zero and divides by received plus lost packets in measured windows. |
+| `discarded` | Received audio packets the browser discarded. Do not add these to RTP loss. |
+| `emitted`, `bufferDelayMs` | Emitted audio samples and cumulative delay delta in milliseconds. Divide summed delay by summed emitted samples for a weighted mean. This excludes other parts of mouth-to-ear latency. |
+| `concealed`, `samples` | Concealed and total received audio samples. The ratio estimates how much audio the browser reconstructed. It cannot measure intelligibility. |
+| `freezeMs` | Summed browser-reported video freezes. An ongoing freeze or an unsampled gap may be missing. |
+| `pathChanges`, `resumes` | Changes of the selected ICE pair on the same connection since the previous sample, and cumulative successful signaling resumptions since starting the test. |
+| `localRelay`, `remoteRelay`, `relay`, `paths` | Counts of local relay candidates, remote relay candidates, paths with either end relayed, and sampled connections. |
+| `rttMs`, `upKbps` | The summary reports p95 of positive round-trip observations and the highest interval-average outbound RTP payload rate. |
+
+The audio loss, discard, output, delay and pair-change fields are optional additions in 0.10. Older files remain readable. Optional measurements appear as null in the file or n/a in the summary when missing. Do not interpret absence as a clean link. Interpret counters alongside device permissions, muted microphones, audio-only periods and screen sharing.

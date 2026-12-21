@@ -1,22 +1,23 @@
-# Avatar engineering
-[Research](research/README.md) · [Threat model](security/threats.md) · [Decisions](adr/README.md) · [Design](architecture/overview.md) · [Protocol](protocols/signaling.md) · [Handoff](roadmap/handoff.md) · [راهنما](../README.md)
+# Avatar engineering guide
 
-[Research conclusions](research/research-conclusions.md) · [Roadmap](roadmap/roadmap.md) · [LAN](deployment/lan.md) · [Dependencies](../THIRD_PARTY_NOTICES.md)
+Start with the [project README](../README.md) for a local call or the [latest handoff](roadmap/handoff.md) for measured results, failures and pending tests.
 
-[WAN and TURN](deployment/internet.md) · [Network lab](testing/network.md)
+## Deploy and operate
 
-[0006 · Hybrid meetings](adr/0006-hybrid-p2p-sfu.md)
+- [Trusted LAN](deployment/lan.md) covers HTTPS, adapters, ports and two-device checks.
+- [Internet and TURN](deployment/internet.md) lists configuration, relay restrictions, diagnostics and rollback.
+- [Security boundaries](security/threats.md) describes the trust model for invites, signaling, recording and media.
 
-[Two-device verification](testing/field.md) · [Receiver feedback](adr/0017-field-quality.md)
+## Understand the implementation
 
-[Network changes and external TURN](testing/handover.md) · [Session recovery](adr/0018-network-handover.md)
+- [Workspace architecture](architecture/overview.md) maps the Rust crates, Vue client and media paths.
+- [Signaling v1](protocols/signaling.md) covers rooms, migration, feedback, resume and consent. See the [client schema](protocols/client.schema.json).
+- [Decision log](adr/README.md) contains accepted records and their successors. Recent changes cover [classroom subscriptions](adr/0024-selective-subscriptions.md) and [audio playout](adr/0025-audio-playout.md).
+- [Research](research/README.md) and [findings](research/research-conclusions.md) record the original evaluation. Review [third-party notices](../THIRD_PARTY_NOTICES.md) and [web licenses](web-licenses.txt).
 
-[Vue and recording](adr/0019-web-and-recording.md) · [Local Coturn](adr/0020-private-coturn.md) · [Web licenses](web-licenses.txt)
+## Verify and plan
 
-[Local TURN UDP and media continuity](adr/0021-local-turn-udp.md)
-
-[Quality during ICE path changes](adr/0022-path-quality.md)
-
-[Low-rate video recovery](adr/0023-audio-recovery.md)
-
-[Classroom admission, video selection and severe loss](adr/0024-selective-subscriptions.md)
+- [Network lab](testing/network.md) describes synthetic loss, delay, bottlenecks, recovery and room-size checks.
+- [Field reports](testing/field.md) explains two-device measurements and the offline comparator.
+- [Handover](testing/handover.md) separates local relay checks from physical Wi-Fi and cellular trials.
+- [Roadmap](roadmap/roadmap.md) lists the next verification gates. See the [0.9 evaluation](roadmap/phase10.md) and [0.8 physical trials](roadmap/phase9.md) for historical context.

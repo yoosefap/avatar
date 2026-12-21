@@ -1,13 +1,47 @@
-# Local protocol v1
-Send POST /api/v1/rooms with matching Origin, application/json body `{"classroom":true}` and, when configured, Authorization Bearer creation key. Reply contains room (invite capability) and owner (privileged secret). Never distribute owner. Browser keeps the latter in sessionStorage. Room IDs travel in the URL fragment. Empty rooms expire after 15 minutes, with a minute sweep. End invalidates immediately.
+# Avatar signaling protocol v1
 
-Optional creation field mode accepts sfu (API default), auto (web meeting default) or p2p (two seats only). The creation response reports effective mode. State includes mode, route and epoch. See [policy](../adr/0006-hybrid-p2p-sfu.md).
+The Rust server owns membership and validates every privileged operation. The browser sends JSON text over a WebSocket. Media flows over separate WebRTC connections. See the [client frame schema](client.schema.json) and [architecture](../architecture/overview.md). Never log or persist raw signaling frames.
 
-For route p2p the smaller member ID sends direct(target,kind=offer,sdp), the other sends kind=answer. The server replaces target with the authenticated sender ID in from. Use sendrecv audio and video and gathered candidates. A failed auto pair can request fallback(target) to SFU.
+## HTTP endpoints
 
-During switching, negotiate SFU as below while retaining the direct connection. Send ready(epoch) once connected, or abort(epoch) on failure. Only state with route sfu commits the handover. On return to p2p discard staged connections. Epoch is the third participant ID. Stale acknowledgements have no effect.
+| Method and path | Behavior |
+| --- | --- |
+| POST /api/v1/rooms | Create a room with a matching Origin, JSON content type and creation bearer key when configured. |
+| GET /ws/v1/signaling | Upgrade with the matching Origin. Send the first JSON text frame within eight seconds. |
+| GET /health and GET /ready | Verify the HTTP service. Neither endpoint probes UDP. |
+| GET /version | Return the embedded package version. |
+| GET /metrics | Return [aggregate counters](../deployment/internet.md#monitor-and-restrict-access). Requires the creation bearer key when configured. |
 
-### SFU exchange
+A meeting creation body can be `{"classroom":false,"mode":"auto"}`. Use `{"classroom":true}` for a classroom. Mode accepts `sfu` (API default), `auto` (web meeting default) or `p2p` (two seats). Classrooms use the SFU. If direct routing is disabled, explicit P2P creation fails with `direct_disabled` and automatic rooms use the server.
+
+The creation response contains `room`, `owner` and the effective `mode`. Share the guest URL containing the room capability in the fragment. Keep the privileged owner value private. The stock client uses session storage. Empty rooms expire after 15 minutes with a one-minute sweep. Ending a room invalidates the invite immediately.
+
+## Join and control
+
+Send `v` equal to 1, `room` and `name` in the first frame. Include `owner` only for a host and opt into recovery with `resumable`. A name must contain a visible non-whitespace character, have at most 40 characters and exclude control characters. Unsupported versions close the connection.
+
+A successful join returns `joined` with an ID, version and browser ICE configuration. The following `state` replaces the roster and carries the current room policy, route and migration epoch. Subsequent client messages use `op`. A new join creates a new identity without previous grants.
+
+| Operation | Meaning |
+| --- | --- |
+| `hand`, `share`, `camera` | Update the caller's own raised hand, screen or camera state subject to permissions. Camera availability can be unknown. Sharing takes display priority. A received frame still gates presentation. |
+| `chat` | Send nonempty text up to 2,000 UTF-8 bytes. The server supplies sender ID and name. |
+| `lock`, `permit`, `kick`, `end` | Hosts control future guest admission, publication grants, removal and room closure. |
+| `leave` | End the current admission. A server `removed` event ends the client session. |
+| `ping`, `pong` | The server sends a ping every ten seconds. Reply with pong or other valid text traffic within 45 seconds. |
+| `probe`, `alive` | The browser tests signaling after a network hint or return to the foreground. An unacknowledged probe triggers socket replacement. |
+
+Boolean setters can repeat. Room creation and chat have no deduplication or replay log. Failures include `invalid`, `denied`, `locked`, `full`, `expired`, `name` and `negotiation`. Controls and offers in flight can be lost when a socket closes.
+
+## Direct calls and migration
+
+The smaller member ID sends `direct(target,kind=offer,sdp)` and the other sends an answer. Signaling supplies the authenticated sender as `from`. Both sides use gathered candidates and sendrecv audio and video. With a single explicit relay-only UDP URL, a bundled peer can send its description 250 ms after obtaining the first relay candidate. Multiple TURN URLs and TCP retain the full gathering window.
+
+An automatic pair can request `fallback(target)` to the SFU. When a third person joins, keep the direct connection during `switching`. Negotiate SFU peers, then send `ready(epoch)` when connected or `abort(epoch)` on failure. The epoch is the third participant ID. Stale acknowledgements have no effect. Only a state with route `sfu` commits the migration. On rollback to `p2p`, discard staged peers. See [migration policy](../adr/0006-hybrid-p2p-sfu.md).
+
+With exactly two members on the P2P route, send `receive_limit(target,level)` to the current peer. Level is an integer from 0 (release) to 3 (audio first). The server checks membership and delivers `receive_limit(from,level)` only to that peer. Refresh active requests after six seconds and expire them after fifteen. Apply the strictest local, measured uplink and peer budget. Serialize encoder changes and keep only the latest pending budget. Never echo a remote limit as a local request. Discard limits with the connection. [Audio playout hints](../adr/0025-audio-playout.md) stay entirely local.
+
+## SFU exchange
 
 ```mermaid
 sequenceDiagram
@@ -25,27 +59,24 @@ sequenceDiagram
  R->>B: subscribed media
 ```
 
-Offers must order audio before optional video. Only sendonly for self and recvonly for others. ICE-lite responds to browser checks. Server removes remote candidate lines and gathers host candidates before answering. No trickle. The joined frame includes browser RTCConfiguration in ice. An ice event refreshes TURN REST credentials every 30 minutes. Temporary credentials cannot be renewed. Do not persist these values. The client uses restart(target,request,sdp) to renegotiate ICE with unchanged media direction and slots after four seconds disconnected or immediate failure. The server replies with answer. The browser allows 12 seconds before reconnecting. The video(target,on) operation switches an existing downstream video binding without changing the audio route. The server echoes the operation when applied. The sender and membership policy cannot be changed through this command. A reachable private IPv4 interface is typically needed even when serving localhost.
+Offer audio before optional video. Use sendonly for the self target and recvonly for other participants. Allow one pending offer per target. The answer echoes the request identifier. The ICE-lite responder removes remote candidate lines and gathers host candidates before answering. There is no trickle exchange.
 
-[Client schema](client.schema.json). First text frame within eight seconds. Other messages use op. Bool setters hand and share update the sender, lock controls future guests, permit changes target forwarding. Only hosts can lock, permit, kick or end. Chat text is limited to 2000 UTF-8 bytes and delivered with from and name. State replaces the full roster. Drop before changing a subscription. One pending offer per target, request echoes on answer. No replay log or event IDs. Setters can repeat, creating rooms and posting chat have no deduplication. No delivery guarantees across reconnects. Unsupported versions close. Codes include invalid, denied, locked, full, expired, name, negotiation. A removed event ends the session. A fresh join creates a new participant without previous grants. The browser tries to restore an opted-in session up to eight times with backoff.
+- Use `video(target,on)` to change a downstream video binding while retaining audio. The server echoes the operation when applied. This cannot change publication or membership. Drop the subscription before replacing its negotiated media slots.
+- Use `keyframe(target)` on an active video subscription to request a refresh. No reply is required. The server limits requests to one every two seconds per subscription and coalesces them with RTCP feedback for the publication.
+- The browser sends `restart(target,request,sdp)` after four seconds disconnected or immediate failure. Keep the same media slots and directions. The server replies with an answer. The browser allows 12 seconds before reconnecting.
 
-The optional keyframe(target) asks for a refresh on the caller's active video subscription. No response is required. Requests are limited to one every two seconds per subscription and coalesced with RTCP feedback for the publication.
+## Session continuity and credentials
 
-Limits are 64 KiB per frame/message, SDP below 48000 bytes, 40 messages per second per connection, 64 queued events per member, 64 WebSockets and 32 rooms. Meetings admit eight, direct rooms two and classrooms up to sixteen. State includes publisherLimit, the maximum concurrent grants including hosts at this roster size. Classrooms reject subscriptions to listeners and close downstream peers on revocation. A grant over budget returns publisher_limit. An extra seat that would exceed the [room budget](../adr/0024-selective-subscriptions.md) returns full. Ping every 10 seconds, pong or other traffic needed within 45 seconds. Health, ready and version are lightweight HTTP endpoints. Metrics require the creation bearer key when configured. Metrics expose room and member counts, rtc_sfu_links (reserved SFU peer slots in live rooms), permitted ingress RTP payload bytes, packets and write errors. Readiness does not probe UDP.
+An opted-in browser receives an in-memory bearer capability in `joined.resume`. Send only `v` equal to 1, `room` and `resume` in a replacement socket's first frame. On success the server returns `resumed(id,ice)` and a fresh roster. The new socket supersedes the old one. A missing retained session returns `resume_expired`. The client retries up to eight times with backoff.
 
-### Direct receiver limits
+The server holds admission for 25 seconds after detected transport loss. Leave and removal end admission immediately. Never store the resume capability with an invitation. The higher ID in a direct pair sends `reice(target)` to ask the lower ID to restart ICE without replacing transceivers. SFU peers use the restart operation above.
 
-With exactly two members on route p2p, send receive_limit(target,level) to the current peer. Level is an integer from 0 (release) to 3 (audio first). The server validates current membership and delivers receive_limit(from,level) to that peer only. Refresh active limits after six seconds. Receivers expire them after fifteen seconds. Never echo the remote limit as a local request. Apply feedback on receipt using the strictest of local preference, measured uplink restriction and remote limit. Serialize sender changes and keep only the latest pending budget. Discard limits with the direct connection.
+An `ice` event refreshes TURN REST credentials every 30 minutes. Temporary evaluation credentials cannot be renewed. Keep the RTC configuration in memory only.
 
-### Session continuity
+## Recording consent
 
-Send resumable=true on the join frame to receive an in-memory bearer capability in joined.resume. A replacement socket sends only v=1, room and resume as its first frame. The server replies with resumed(id,ice) and the current roster, or resume_expired if no matching session exists. The new socket supersedes the old socket. The retained session allows 25 seconds after transport loss. Leave and removal end admission. No pending controls, offers or chats are guaranteed across resume. Never log the token or store it with invitations.
+A host sends `record(on=true)` to open one request. The requesting host consents implicitly and appears as recording in the roster. Others send `consent(on=true)`. The client can begin only after every member consents. Revocation, a host stop, admission or removal clears the request and all consents. The stock client cancels unanswered requests after 60 seconds and stops recording on loss of signaling. No recording bytes flow over signaling.
 
-A probe frame receives alive. The browser probes after hints of a network change and on return to the foreground. An unacknowledged probe triggers socket replacement. In direct rooms, the higher member ID sends reice(target) to ask the lower ID to issue a fresh direct offer using ICE restart. Existing transceivers stay in place. SFU connections use the existing restart command.
-### Recording consent
+## Limits
 
-The host sends record(on=true) to open one request. members[id].recording identifies the requester. The requester consents implicitly. Others send consent(on=true). A pending request becomes eligible only when every member has consent=true. Any consent(on=false), a requester stop via record(on=false), admission or removal clears the request and all consents. An automatic client timeout cancels an unanswered request after 60 seconds. The stock client stops recording on loss of signaling. No recording bytes flow over signaling.
-
-### Camera availability
-
-A permitted publisher sends camera(on) when the local video track is enabled or disabled. The room broadcasts members[id].camera as a boolean or null for unknown. Sharing takes priority over this display hint. The flag never grants permission to publish. Receiving a frame remains the condition for revealing the video. The browser coalesces network hints and probes signaling before negotiating a new generation. With relay-only policy and a single explicit UDP TURN URL, a bundled peer can send its description 250 ms after the first relay candidate is available. TCP and multiple TURN URLs keep the full gathering window.
+Frames and messages are bounded at 64 KiB, with SDP below 48,000 bytes. A connection accepts up to 40 messages per second. Each member has a 64-event queue. The server admits at most 64 WebSockets and 32 rooms. Meetings admit eight, direct rooms two and classes up to sixteen. State includes `publisherLimit` for the current roster, including hosts. Classrooms reject subscriptions to listeners and close downstream peers on revocation. A grant over budget returns `publisher_limit`. An additional seat exceeding the [room budget](../adr/0024-selective-subscriptions.md) returns `full`.

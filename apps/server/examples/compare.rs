@@ -31,6 +31,11 @@ struct Window {
     paths: u8,
     relay: u8,
     audio: u32,
+    audio_lost: Option<i64>,
+    discarded: Option<u32>,
+    emitted: Option<u32>,
+    buffer_delay_ms: Option<u64>,
+    path_changes: Option<u16>,
     video: u32,
     up_kbps: u32,
     rtt_ms: u32,
@@ -85,6 +90,53 @@ fn paired(a: &Window, b: &Window) -> bool {
         && a.route != Route::Switching
 }
 
+#[derive(Default)]
+struct Audio {
+    received: u64,
+    lost: i128,
+    discarded: Option<u64>,
+    emitted: u64,
+    delay: u128,
+    changes: Option<u64>,
+}
+
+impl Audio {
+    fn add(&mut self, w: &Window) {
+        if let Some(lost) = w.audio_lost {
+            self.received += u64::from(w.audio);
+            self.lost += i128::from(lost);
+        }
+        if let Some(count) = w.discarded {
+            *self.discarded.get_or_insert(0) += u64::from(count);
+        }
+        if let (Some(delay), Some(samples)) = (w.buffer_delay_ms, w.emitted) {
+            self.delay += u128::from(delay);
+            self.emitted += u64::from(samples);
+        }
+        if let Some(changes) = w.path_changes {
+            *self.changes.get_or_insert(0) += u64::from(changes);
+        }
+    }
+
+    fn loss_pct(&self) -> Option<f64> {
+        let lost = self.lost.max(0) as f64;
+        let total = self.received as f64 + lost;
+        (total > 0.0).then(|| 100.0 * lost / total)
+    }
+
+    fn buffer_ms(&self) -> Option<f64> {
+        (self.emitted > 0).then(|| self.delay as f64 / self.emitted as f64)
+    }
+}
+
+fn number(value: Option<impl std::fmt::Display>) -> String {
+    value.map_or_else(|| "n/a".into(), |v| v.to_string())
+}
+
+fn decimal(value: Option<f64>) -> String {
+    number(value.map(|v| format!("{v:.2}")))
+}
+
 fn summary(net: &Network, rows: &[&Window]) {
     let count = |f: fn(&Window) -> bool| rows.iter().filter(|w| f(w)).count();
     let max = |f: fn(&Window) -> u32| rows.iter().map(|w| f(w)).max().unwrap_or_default();
@@ -98,7 +150,9 @@ fn summary(net: &Network, rows: &[&Window]) {
     let mut concealed = 0_u64;
     let mut freeze = None;
     let mut peak_loss = 0.0_f64;
+    let mut audio = Audio::default();
     for w in rows {
+        audio.add(w);
         if let (Some(s), Some(c)) = (w.samples, w.concealed) {
             samples += u64::from(s);
             concealed += u64::from(c);
@@ -109,19 +163,31 @@ fn summary(net: &Network, rows: &[&Window]) {
         peak_loss = peak_loss.max(w.loss_pct);
     }
     println!(
-        "{net:?}: audio windows {}, decoded video windows {}, no connected path {}, all paths relayed {}",
+        "{net:?} | audio windows {}, decoded video windows {}, no connected path {}, all paths relayed {}",
         count(|w| w.audio > 0),
         count(|w| w.video > 0),
         count(|w| w.paths == 0),
         count(|w| w.paths > 0 && w.relay == w.paths)
     );
     println!(
-        "RTT p95 ms {:?}, max audio jitter {} ms, peak loss {peak_loss:.2}%, peak RTP payload {} kbps, concealed % {:?}, reported freezes ms {:?}",
-        rtt.get((rtt.len() * 95).div_ceil(100).saturating_sub(1)),
+        "  RTT p95 (ms) {}, max audio jitter (ms) {}, peak loss {peak_loss:.2}%, peak RTP payload (kbps) {}, concealed (%) {}, reported freezes (ms) {}",
+        number(rtt.get((rtt.len() * 95).div_ceil(100).saturating_sub(1))),
         max(|w| w.jitter_ms),
         max(|w| w.up_kbps),
-        (samples > 0).then(|| 100.0 * concealed as f64 / samples as f64),
-        freeze
+        decimal((samples > 0).then(|| 100.0 * concealed as f64 / samples as f64)),
+        number(freeze)
+    );
+    println!(
+        "  Audio RTP loss (%) {}, discarded packets {}, mean audio buffer (ms) {}, audio output windows {}, observed ICE pair changes {}",
+        decimal(audio.loss_pct()),
+        number(audio.discarded),
+        decimal(audio.buffer_ms()),
+        number(
+            rows.iter()
+                .any(|w| w.emitted.is_some())
+                .then(|| count(|w| w.emitted.is_some_and(|samples| samples > 0)))
+        ),
+        number(audio.changes)
     );
 }
 
@@ -166,4 +232,33 @@ fn main() -> Result<()> {
     summary(&b.network, &right);
     ensure!(both >= 3, "insufficient bidirectional media evidence");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn signed_corrections_and_weighted_delay_preserve_legacy_reports() {
+        let mut audio = Audio::default();
+        let mut row: Window = serde_json::from_value(serde_json::json!({
+            "at":1, "self":"a", "peer":"b", "route":"p2p", "baseline":false,
+            "paths":1, "relay":0, "audio":99, "video":1, "upKbps":24,
+            "rttMs":10, "lossPct":1.0, "jitterMs":10
+        }))
+        .unwrap();
+        audio.add(&row);
+        assert_eq!(audio.loss_pct(), None);
+        assert_eq!(audio.buffer_ms(), None);
+        row.audio_lost = Some(3);
+        row.buffer_delay_ms = Some(2000);
+        row.emitted = Some(100);
+        audio.add(&row);
+        row.audio_lost = Some(-1);
+        row.buffer_delay_ms = Some(18000);
+        row.emitted = Some(300);
+        audio.add(&row);
+        assert_eq!(audio.loss_pct(), Some(1.0));
+        assert_eq!(audio.buffer_ms(), Some(50.0));
+    }
 }

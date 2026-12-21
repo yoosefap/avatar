@@ -1,4 +1,28 @@
-# Avatar network lab · 2026-12-15
+# Avatar network lab
+
+## 0.10 audio regression
+
+Use the [README build](../../README.md#develop-and-verify) with Chrome, Node 24, a private IPv4 interface and the relay example. Reserve TCP 8095, loopback UDP 13478 and UDP 46100–46163 on an isolated test computer. Set `AVATAR_TEST_IP` if several private adapters exist. Run one media probe at a time. The fixture has a 180-second lifetime per invocation.
+
+```powershell
+node tests/turn.mjs --release --audio
+```
+
+The harness starts two fresh synthetic browsers per topology, first Direct and then SFU. Both select Prioritize audio for the entire test. The Direct pair uses a relay on both ends. Each SFU browser has separate upstream and downstream connections with a local relay candidate. The proxy uses the negotiated audio payload types and clear RTP headers inside downstream TURN ChannelData. It excludes RTCP, allocation traffic and video from impairment.
+
+Each phase has seven seconds of unshaped traffic before a 12-second impairment. Collect the last counters after 150 ms for pending packets. Proxy counts cover the impairment only. Browser deltas include the drain interval. Directions have independent packet sequences and budgets.
+
+| Phase | Intervention | Readout |
+| --- | --- | --- |
+| limited | A 750-byte token bucket refills at five bytes per millisecond, equivalent to 40 kbit/s per direction. Charge each audio ChannelData datagram plus 28 bytes for IPv4 and UDP. | Offered bytes and drops, RTP loss, emitted samples and concealment. |
+| isolated | Drop every eighth audio datagram independently per receiving path. | Compare concealment and buffer delay at the same induced drop rate. |
+| late | Hold every fifth audio datagram for 75 ms and then deliver it. | Compare browser discards with network loss and measure the delay tradeoff. |
+
+Every phase checks two paths carrying over 250 audio datagrams each, received packets and jitter buffer output. On the current release, the limited test requires fewer than 8% proxy drops on each path. The isolated test also requires reported loss and an active 60 or 100 ms playout request. This is a regression threshold for a particular artificial signal. No video, background traffic, control traffic or OS-wide bandwidth shaping is charged to that budget.
+
+To compare an older build, keep its executable outside the release target and set `AVATAR_TEST_SERVER` to that trusted executable for one run. This skips the two new policy assertions while retaining route, impairment and counter checks. Clear it before running the release suite. The [paired observations](../../experiments/results/audio-0.10.json) and [handoff](../roadmap/handoff.md) distinguish raw loss, browser discard and reconstructed samples.
+
+The remaining sections describe the combined audio/video test and historical measurements. See [0025](../adr/0025-audio-playout.md) for current audio thresholds.
 
 ## 0.9 regression checks
 
@@ -23,6 +47,7 @@ Run from the root with Chrome, Node 24, a private IPv4 interface and Rust. Ensur
 
 ```sh
 npm ci --ignore-scripts
+npm run build
 cargo build --locked --example relay
 cargo build --locked --release
 node --test tests/quality.mjs
@@ -40,7 +65,7 @@ After impairment | 628 / 633 | 92 / 105 | 106 / 101
 
 Audio counters grew during the final three seconds of impairment with decoded frame counts unchanged. Both indicators reached audio first and returned to normal. This measures delivery and a recovery window, not subjective audio, uninterrupted sound, exact recovery latency or Internet capacity. The isolated relay uses turn 0.11 UDP. TCP, TLS relay, actual Coturn, cellular handoff, long sessions, NAT hairpinning, bandwidth shaping, controlled jitter, Firefox, Safari and mobile devices remain unverified. Multi-interface gathering also reported 701 on some unused routes in an exploratory run. The test gates on selected candidate pairs.
 
-## Policy
+## Original video thresholds
 
 Each link samples approximately every two seconds. Use the worst applicable row. RTT comes from the selected pair. Uplink uses remote inbound reports and positive available outgoing bitrate. Downlink uses per-stream packet deltas over at least 16 received plus lost packets, with negative loss corrections clamped to zero. Missing stats impose no limit. These are engineering thresholds subject to tuning.
 

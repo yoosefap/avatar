@@ -22,3 +22,5 @@
 [0023 · Audio-based recovery](0023-audio-recovery.md)
 
 [0024 · Bounded subscriptions and recovery](0024-selective-subscriptions.md)
+
+[0025 · Audio bitrate and receiver playout](0025-audio-playout.md)

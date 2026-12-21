@@ -35,6 +35,11 @@ export function fieldLog() {
         relay: 0,
         paths: links.length,
         audio: 0,
+        audioLost: null,
+        discarded: null,
+        emitted: null,
+        bufferDelayMs: null,
+        pathChanges: 0,
         video: 0,
         upKbps: 0,
         jitterMs: 0,
@@ -47,9 +52,15 @@ export function fieldLog() {
         const prev = previous.get(pc)
         const elapsed = now - (prev?.at ?? now)
         const next = new Map()
+        let pairId = prev?.pairId
         for (const s of stats.values()) {
           if (s.type === 'transport') {
             const pair = stats.get(s.selectedCandidatePairId)
+            if (pair) {
+              if (pairId && pairId !== s.selectedCandidatePairId)
+                row.pathChanges++
+              pairId = s.selectedCandidatePairId
+            }
             if (
               pair &&
               stats.get(pair.localCandidateId)?.candidateType === 'relay'
@@ -91,6 +102,22 @@ export function fieldLog() {
             delta('bytesSent', 'upKbps', 8 / elapsed)
           else if (s.kind === 'audio') {
             delta('packetsReceived', 'audio')
+            // Late arrivals can reduce cumulative loss. Keep the signed
+            // correction and compute the ratio over the entire paired run.
+            if (Number.isFinite(s.packetsLost)) {
+              counters.packetsLost = s.packetsLost
+              if (
+                Number.isFinite(old?.packetsLost) &&
+                s.packetsReceived >= old.packetsReceived &&
+                elapsed > 0 &&
+                elapsed <= 6000
+              )
+                row.audioLost =
+                  (row.audioLost ?? 0) + s.packetsLost - old.packetsLost
+            }
+            delta('packetsDiscarded', 'discarded')
+            delta('jitterBufferEmittedCount', 'emitted')
+            delta('jitterBufferDelay', 'bufferDelayMs', 1000)
             delta('concealedSamples', 'concealed')
             delta('totalSamplesReceived', 'samples')
             row.jitterMs = Math.max(
@@ -102,7 +129,7 @@ export function fieldLog() {
             delta('totalFreezesDuration', 'freezeMs', 1000)
           }
         }
-        previous.set(pc, { at: now, streams: next })
+        previous.set(pc, { at: now, streams: next, pairId })
       }
       rows.push(row)
       return rows.length

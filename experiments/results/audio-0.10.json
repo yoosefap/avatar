@@ -1,0 +1,519 @@
+{
+  "date": "2026-12-22",
+  "platform": "Windows x64",
+  "browser": "Chrome 159.0.8154.110",
+  "fixture": "node tests/turn.mjs --release --audio",
+  "source": "Two synthetic Chrome contexts on one computer per topology, manual audio priority",
+  "timing": "7 seconds clean, 12 seconds impaired, 150 ms drain per phase",
+  "ordering": "Paths are ordered by arrival at the proxy. Results are ordered by browser. Compare totals, as these orders are independent.",
+  "runs": {
+    "0.9.0": [
+      {
+        "route": "p2p",
+        "phase": "limited",
+        "paths": [
+          {
+            "count": 600,
+            "dropped": 81,
+            "bytes": 70788,
+            "payload": 111,
+            "delayed": 0
+          },
+          {
+            "count": 600,
+            "dropped": 74,
+            "bytes": 70020,
+            "payload": 111,
+            "delayed": 0
+          }
+        ],
+        "results": [
+          {
+            "codec": "audio/opus",
+            "target": null,
+            "received": 534,
+            "lost": 74,
+            "discarded": 0,
+            "fec": 15,
+            "concealedPercent": 12.16,
+            "bufferMs": 26
+          },
+          {
+            "codec": "audio/opus",
+            "target": null,
+            "received": 525,
+            "lost": 81,
+            "discarded": 0,
+            "fec": 4,
+            "concealedPercent": 12.44,
+            "bufferMs": 19
+          }
+        ]
+      },
+      {
+        "route": "p2p",
+        "phase": "isolated",
+        "paths": [
+          {
+            "count": 600,
+            "dropped": 75,
+            "bytes": 66664,
+            "payload": 111,
+            "delayed": 0
+          },
+          {
+            "count": 600,
+            "dropped": 75,
+            "bytes": 70020,
+            "payload": 111,
+            "delayed": 0
+          }
+        ],
+        "results": [
+          {
+            "codec": "audio/opus",
+            "target": null,
+            "received": 534,
+            "lost": 75,
+            "discarded": 0,
+            "fec": 8,
+            "concealedPercent": 11.04,
+            "bufferMs": 16
+          },
+          {
+            "codec": "audio/opus",
+            "target": null,
+            "received": 533,
+            "lost": 75,
+            "discarded": 0,
+            "fec": 44,
+            "concealedPercent": 9.88,
+            "bufferMs": 20
+          }
+        ]
+      },
+      {
+        "route": "p2p",
+        "phase": "late",
+        "paths": [
+          {
+            "count": 600,
+            "dropped": 0,
+            "bytes": 70868,
+            "payload": 111,
+            "delayed": 120
+          },
+          {
+            "count": 600,
+            "dropped": 0,
+            "bytes": 70860,
+            "payload": 111,
+            "delayed": 120
+          }
+        ],
+        "results": [
+          {
+            "codec": "audio/opus",
+            "target": null,
+            "received": 609,
+            "lost": 0,
+            "discarded": 46,
+            "fec": 0,
+            "concealedPercent": 7.76,
+            "bufferMs": 62
+          },
+          {
+            "codec": "audio/opus",
+            "target": null,
+            "received": 608,
+            "lost": 0,
+            "discarded": 30,
+            "fec": 0,
+            "concealedPercent": 4.89,
+            "bufferMs": 72
+          }
+        ]
+      },
+      {
+        "route": "sfu",
+        "phase": "limited",
+        "paths": [
+          {
+            "count": 600,
+            "dropped": 11,
+            "bytes": 61696,
+            "payload": 111,
+            "delayed": 0
+          },
+          {
+            "count": 600,
+            "dropped": 10,
+            "bytes": 61556,
+            "payload": 111,
+            "delayed": 0
+          }
+        ],
+        "results": [
+          {
+            "codec": "audio/opus",
+            "target": null,
+            "received": 599,
+            "lost": 10,
+            "discarded": 0,
+            "fec": 0,
+            "concealedPercent": 1.42,
+            "bufferMs": 20
+          },
+          {
+            "codec": "audio/opus",
+            "target": null,
+            "received": 597,
+            "lost": 11,
+            "discarded": 0,
+            "fec": 0,
+            "concealedPercent": 1.68,
+            "bufferMs": 23
+          }
+        ]
+      },
+      {
+        "route": "sfu",
+        "phase": "isolated",
+        "paths": [
+          {
+            "count": 600,
+            "dropped": 75,
+            "bytes": 61488,
+            "payload": 111,
+            "delayed": 0
+          },
+          {
+            "count": 600,
+            "dropped": 75,
+            "bytes": 61480,
+            "payload": 111,
+            "delayed": 0
+          }
+        ],
+        "results": [
+          {
+            "codec": "audio/opus",
+            "target": null,
+            "received": 533,
+            "lost": 75,
+            "discarded": 0,
+            "fec": 0,
+            "concealedPercent": 11.75,
+            "bufferMs": 14
+          },
+          {
+            "codec": "audio/opus",
+            "target": null,
+            "received": 533,
+            "lost": 75,
+            "discarded": 0,
+            "fec": 0,
+            "concealedPercent": 10.83,
+            "bufferMs": 14
+          }
+        ]
+      },
+      {
+        "route": "sfu",
+        "phase": "late",
+        "paths": [
+          {
+            "count": 600,
+            "dropped": 0,
+            "bytes": 61324,
+            "payload": 111,
+            "delayed": 120
+          },
+          {
+            "count": 600,
+            "dropped": 0,
+            "bytes": 61196,
+            "payload": 111,
+            "delayed": 120
+          }
+        ],
+        "results": [
+          {
+            "codec": "audio/opus",
+            "target": null,
+            "received": 608,
+            "lost": 0,
+            "discarded": 44,
+            "fec": 0,
+            "concealedPercent": 7.62,
+            "bufferMs": 58
+          },
+          {
+            "codec": "audio/opus",
+            "target": null,
+            "received": 608,
+            "lost": 0,
+            "discarded": 47,
+            "fec": 0,
+            "concealedPercent": 7.45,
+            "bufferMs": 60
+          }
+        ]
+      }
+    ],
+    "0.10.0": [
+      {
+        "route": "p2p",
+        "phase": "limited",
+        "paths": [
+          {
+            "count": 600,
+            "dropped": 0,
+            "bytes": 60016,
+            "payload": 111,
+            "delayed": 0
+          },
+          {
+            "count": 600,
+            "dropped": 0,
+            "bytes": 59940,
+            "payload": 111,
+            "delayed": 0
+          }
+        ],
+        "results": [
+          {
+            "codec": "audio/opus",
+            "target": null,
+            "received": 608,
+            "lost": 0,
+            "discarded": 0,
+            "fec": 0,
+            "concealedPercent": 0,
+            "bufferMs": 20
+          },
+          {
+            "codec": "audio/opus",
+            "target": null,
+            "received": 608,
+            "lost": 0,
+            "discarded": 0,
+            "fec": 0,
+            "concealedPercent": 0,
+            "bufferMs": 20
+          }
+        ]
+      },
+      {
+        "route": "p2p",
+        "phase": "isolated",
+        "paths": [
+          {
+            "count": 600,
+            "dropped": 75,
+            "bytes": 60176,
+            "payload": 111,
+            "delayed": 0
+          },
+          {
+            "count": 600,
+            "dropped": 75,
+            "bytes": 60060,
+            "payload": 111,
+            "delayed": 0
+          }
+        ],
+        "results": [
+          {
+            "codec": "audio/opus",
+            "target": 60,
+            "received": 533,
+            "lost": 75,
+            "discarded": 0,
+            "fec": 0,
+            "concealedPercent": 10.31,
+            "bufferMs": 40
+          },
+          {
+            "codec": "audio/opus",
+            "target": 60,
+            "received": 533,
+            "lost": 75,
+            "discarded": 0,
+            "fec": 0,
+            "concealedPercent": 10.57,
+            "bufferMs": 42
+          }
+        ]
+      },
+      {
+        "route": "p2p",
+        "phase": "late",
+        "paths": [
+          {
+            "count": 600,
+            "dropped": 0,
+            "bytes": 60160,
+            "payload": 111,
+            "delayed": 120
+          },
+          {
+            "count": 600,
+            "dropped": 0,
+            "bytes": 60180,
+            "payload": 111,
+            "delayed": 120
+          }
+        ],
+        "results": [
+          {
+            "codec": "audio/opus",
+            "target": null,
+            "received": 608,
+            "lost": 0,
+            "discarded": 25,
+            "fec": 0,
+            "concealedPercent": 3.85,
+            "bufferMs": 75
+          },
+          {
+            "codec": "audio/opus",
+            "target": null,
+            "received": 608,
+            "lost": 0,
+            "discarded": 15,
+            "fec": 0,
+            "concealedPercent": 2.66,
+            "bufferMs": 68
+          }
+        ]
+      },
+      {
+        "route": "sfu",
+        "phase": "limited",
+        "paths": [
+          {
+            "count": 600,
+            "dropped": 0,
+            "bytes": 52552,
+            "payload": 111,
+            "delayed": 0
+          },
+          {
+            "count": 600,
+            "dropped": 0,
+            "bytes": 49820,
+            "payload": 111,
+            "delayed": 0
+          }
+        ],
+        "results": [
+          {
+            "codec": "audio/opus",
+            "target": null,
+            "received": 609,
+            "lost": 0,
+            "discarded": 0,
+            "fec": 0,
+            "concealedPercent": 0,
+            "bufferMs": 30
+          },
+          {
+            "codec": "audio/opus",
+            "target": null,
+            "received": 608,
+            "lost": 0,
+            "discarded": 0,
+            "fec": 0,
+            "concealedPercent": 0,
+            "bufferMs": 30
+          }
+        ]
+      },
+      {
+        "route": "sfu",
+        "phase": "isolated",
+        "paths": [
+          {
+            "count": 600,
+            "dropped": 75,
+            "bytes": 49884,
+            "payload": 111,
+            "delayed": 0
+          },
+          {
+            "count": 600,
+            "dropped": 75,
+            "bytes": 52312,
+            "payload": 111,
+            "delayed": 0
+          }
+        ],
+        "results": [
+          {
+            "codec": "audio/opus",
+            "target": 60,
+            "received": 533,
+            "lost": 75,
+            "discarded": 0,
+            "fec": 0,
+            "concealedPercent": 9.99,
+            "bufferMs": 41
+          },
+          {
+            "codec": "audio/opus",
+            "target": 60,
+            "received": 534,
+            "lost": 75,
+            "discarded": 0,
+            "fec": 0,
+            "concealedPercent": 9.92,
+            "bufferMs": 40
+          }
+        ]
+      },
+      {
+        "route": "sfu",
+        "phase": "late",
+        "paths": [
+          {
+            "count": 600,
+            "dropped": 0,
+            "bytes": 52076,
+            "payload": 111,
+            "delayed": 120
+          },
+          {
+            "count": 600,
+            "dropped": 0,
+            "bytes": 49916,
+            "payload": 111,
+            "delayed": 120
+          }
+        ],
+        "results": [
+          {
+            "codec": "audio/opus",
+            "target": null,
+            "received": 608,
+            "lost": 0,
+            "discarded": 17,
+            "fec": 0,
+            "concealedPercent": 3.11,
+            "bufferMs": 76
+          },
+          {
+            "codec": "audio/opus",
+            "target": null,
+            "received": 608,
+            "lost": 0,
+            "discarded": 19,
+            "fec": 0,
+            "concealedPercent": 3,
+            "bufferMs": 77
+          }
+        ]
+      }
+    ]
+  }
+}

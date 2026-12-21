@@ -135,18 +135,42 @@ try {
   await a.getByText('hello <b>safe</b>').waitFor()
   await guest.click('#hand')
   await a.getByText('✋ B', { exact: true }).first().waitFor()
+  await a.evaluate(
+    (id) => {
+      window.guestPaused = false
+      signal.addEventListener('message', ({ data }) => {
+        const event = JSON.parse(data)
+        if (event.op === 'video' && event.target === id)
+          window.guestPaused = !event.on
+      })
+    },
+    await guest.evaluate(() => member),
+  )
   await a
     .locator('#members .row')
     .filter({ hasText: '✋ B' })
     .getByText('Audio only')
     .click()
   await a.waitForSelector('.tile[data-frame="off"]')
+  // The tile hides optimistically. Wait for the SFU acknowledgement, then
+  // allow frames already in the decoder to drain on the original B link.
+  await a.waitForFunction(() => guestPaused)
+  let previous = (await stats(a))[1]
+  for (let i = 0; i < 8; i++) {
+    await wait(250)
+    const current = (await stats(a))[1]
+    if (current.v === previous.v) break
+    previous = current
+  }
   const muted = await stats(a)
   await wait(1200)
   const now = await stats(a)
-  assert(now.some((s, i) => s.packets > muted[i].packets && s.v === muted[i].v))
+  assert(now[1].packets > muted[1].packets && now[1].a > muted[1].a)
+  assert.equal(now[1].v, muted[1].v)
+  assert(now[2].v > muted[2].v)
   assert.equal(await a.evaluate(() => peers.length), 3)
   await a.getByRole('button', { name: 'Video', exact: true }).click()
+  await a.waitForFunction(() => !guestPaused)
   await check([a, guest, c], 3)
   await a
     .locator('#members .row')

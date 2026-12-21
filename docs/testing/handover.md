@@ -1,31 +1,47 @@
-# آزمون TURN و جابه‌جایی شبکه
+# TURN and network handover
 
-## پیش‌نیازها
+Use a computer and phone on two independent Internet connections for a physical trial. Two synthetic browsers can verify ICE restart, session continuity and media delivery through a relay. Only a physical trial can check the phone's transition between Wi-Fi and cellular data.
 
-از [راهنمای استقرار](../deployment/internet.md) برای آماده‌سازی HTTPS و Coturn استفاده کنید. در آزمون دونفره، رله باید اجازهٔ ارتباط دو تخصیص آزمایش را بدهد. محدودیت مقصد برای استقرار صرفاً SFU می‌تواند مانع تماس دونفره از طریق رله شود. برای سرور عمومی سیاست دسترسی را باز نکنید. برای آزمون از رلهٔ مجزا با مجوز و سهمیهٔ محدود استفاده کنید.
+## Choose a path
 
-در تنظیمات سرور، مقدار RTC_ICE_POLICY را relay بگذارید. برای Coturn از RTC_TURN_URLS و RTC_TURN_SECRET استفاده کنید. برای آزمون موقت در اتاق خصوصی می‌توان به جای راز امضا، سه مقدار RTC_TURN_USERNAME و RTC_TURN_CREDENTIAL و RTC_TURN_EXPIRES را تنظیم کرد. انقضا برحسب ثانیهٔ یونیکس، در آینده و حداکثر یک ساعت از شروع سرور است. زمان انقضا را از صادرکننده بگیرید. این حساب موقت بین اعضا مشترک است و تمدید خودکار ندارد. فایل اعتبار را وارد مخزن، چت یا گزارش نکنید.
+Start with the [Internet deployment guide](../deployment/internet.md). Use a private room, synchronized clocks, two headsets and a valid HTTPS origin reachable through both networks. Keep the computer on its original connection. Use a Direct room for the first test with P2P enabled and an appropriate relay policy. Repeat in a fresh Server (SFU) room to test the server route.
 
-## آزمون خودکار رلهٔ اینترنتی
+- For normal ICE selection use `RTC_ICE_POLICY=all`. Record whether the selected candidates involve TURN.
+- For a forced relay use `RTC_ICE_POLICY=relay` with `RTC_TURN_URLS` and `RTC_TURN_SECRET`. Both ends of a relayed P2P call must be allowed to reach the other allocation. An SFU-only destination list will block this. Use a separate authenticated test relay with strict quotas and destination limits.
+- For an isolated short test, omit the signing secret and supply `RTC_TURN_USERNAME`, `RTC_TURN_CREDENTIAL` and `RTC_TURN_EXPIRES` together. The expiry is an absolute Unix time in seconds, up to an hour after server startup. Obtain it from the issuer. Every admitted participant shares this temporary account. There is no automatic renewal.
 
-برای بررسی سازگاری رلهٔ مجاز خودتان، یک فایل خصوصی JSON خارج از مخزن با چهار فیلد آماده کنید. urls آرایهٔ نشانی‌های TURN با پورت مشخص، username و credential رشته و expires زمان انقضای مطلق عددی است. دست‌کم ۹۰ ثانیه از اعتبار باید باقی مانده باشد. فقط برای آزمون کوتاه و با رضایت صاحب رله اجرا کنید.
+Never send credentials in chat, include them in URLs or store them in the repository or reports. Do not use the test relay for public service.
+
+## Verify the relay independently
+
+For a relay you are authorized to test, create a private JSON file outside the repository. Keep it below 16 KiB. Supply `urls` as an array of one to eight TURN URLs with explicit ports, `username` and `credential` as strings, and `expires` as an integer Unix timestamp with 90–3600 seconds remaining.
 
 ```powershell
-cargo build --release --locked
 npm ci --ignore-scripts
+npm run build
+cargo build --release --locked
 node scripts/check-turn.mjs C:\private\avatar-relay.json
 ```
 
-این فرمان دو مرورگر آزمایشی روی یک رایانه باز می‌کند. مسیر رسانه باید از رلهٔ بیرونی عبور کند. آزمون مسیر انتخاب‌شدهٔ هر دو سمت، افزایش بسته‌های صوتی و فریم‌های تصویر، تغییر اطلاعات ICE و بقای شناسه و اتصال رسانه پس از قطع عمدی WebSocket را بررسی می‌کند. این آزمون به‌تنهایی تغییر شبکهٔ فیزیکی را نشان نمی‌دهد. آزمون خودکار GitHub از رلهٔ UDP محلی استفاده می‌کند و اعتبار خارجی نمی‌خواهد.
+This runs two synthetic browser contexts on one machine. It requires relay candidates at both ends, increasing audio packets and jitter buffer output, and decoded video. It then interrupts the WebSocket and checks for new ICE credentials, the original member ID and peer connection, and fresh two-way media. CI uses a local UDP relay without public credentials. The separate Docker UDP test also discards local forwarding mappings.
 
-## آزمون دو دستگاه
+## Run the physical trial
 
-۱. جلسهٔ مستقیم بسازید و گوشی را با وای‌فای وارد کنید. بر اساس [راهنمای گزارش](field.md)، در هر دو مرورگر ثبت محلی را شروع کنید و نام شبکهٔ اولیه را انتخاب کنید. از هدفون استفاده کنید.
+1. Connect the phone to Wi-Fi that has working Internet access. Confirm cellular data is available. Join on both devices, grant camera and microphone access, and follow the [field guide](field.md) to start recording diagnostics on both sides.
+2. Keep the phone unlocked and the pages in the foreground. Speak and move for 20 seconds. Confirm intelligible speech and moving video in both directions. In a relay-only test confirm the selected paths.
+3. Note the time and turn off Wi-Fi on the phone without refreshing either page. Confirm the phone is using cellular data. Continue speaking and moving for at least 30 seconds.
+4. Turn Wi-Fi back on. Check actual association and Internet access. Continue for another 30 seconds. Note any need to use **Reconnect media**, reload or rejoin.
+5. Save both JSON reports before leaving. Compare them offline. Record observations for each direction separately using the table below. Retain the build, browser versions and room mode alongside the results.
 
-۲. صدا و تصویر دوطرفه و نشان TURN را کنترل کنید. زمان‌ها را یادداشت کنید. وای‌فای گوشی را خاموش کنید، بدون بارگذاری دوباره ۳۰ ثانیه صحبت و حرکت کنید. وای‌فای را روشن کنید و مرحلهٔ قبل را تکرار کنید.
+| Transition | Direction | Speech returned | Motion returned | Rejoined or intervened | Evidence and gaps |
+| --- | --- | --- | --- | --- | --- |
+| Wi-Fi to cellular | Phone to computer | | | | |
+| Wi-Fi to cellular | Computer to phone | | | | |
+| Cellular to Wi-Fi | Phone to computer | | | | |
+| Cellular to Wi-Fi | Computer to phone | | | | |
 
-۳. پیش از خروج هر دو گزارش را ذخیره کنید. برای هر تغییر، بازگشت صدا، بازگشت تصویر، نیاز به ورود مجدد و زمان مشاهده‌شده را جدا ثبت کنید. اگر در آغاز رسانه نرسیده است، موفقیت جابه‌جایی را گزارش نکنید. گزارش‌های دو دستگاه را با ابزار compare تطبیق دهید.
+## Interpret gaps
 
-۴. localRelay و remoteRelay تعداد مسیرهای محلی و دوردست با کاندیدای انتخاب‌شده از نوع relay در نمونهٔ فعلی هستند. resumes شمارندهٔ بازیابی موفق سیگنالینگ در زمان نمونه‌برداری است. rtc_session_resumes_total در مسیر metrics شمارندهٔ کل سرور است. نوع شبکهٔ انتخابی کاربر یا افزایش این شمارنده به تنهایی تغییر اپراتور یا کیفیت تماس را اثبات نمی‌کند.
+Compare the last observed increase before the interruption with the first subsequent increase in each receive counter. Treat counter resets as a new baseline. Report sampling resolution with the interval. Mark hidden tabs and missing samples as unknown. A packet counter can progress while sound is distorted. A decoded frame may never reach the display.
 
-برای تشخیص وقفه، آخرین نمونه‌ای که شمارندهٔ بستهٔ صوتی یا فریم دریافتی در آن افزایش یافته را با نخستین افزایش بعدی همان شمارنده مقایسه کنید. این فاصله شامل زمان نمونه‌برداری هم هست. اگر مرورگر در پس‌زمینه بوده یا چند نمونه نرسیده است، آن بازه را نامعلوم ثبت کنید. اگر گوشی نوع شبکه را نامشخص گزارش می‌کند، پیش از تکرار آزمون از اتصال واقعی به وای‌فای دارای اینترنت مطمئن شوید. روشن بودن کلید وای‌فای کافی نیست.
+The initial network label, an ICE pair change or an increase of `rtc_session_resumes_total` alone cannot establish a switch of carrier. The server counter covers all sessions. If the device reports an unknown network, verify association separately and repeat if needed. Do not count a failed initial connection as a successful handover.

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { relayHandover } from './relay-handover.mjs'
 import { observe } from './observe.mjs'
+import { audioExperiment, audioFilter } from './audio.mjs'
 import { chromium } from 'playwright-core'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
@@ -40,6 +41,7 @@ for (const k of [
 const loop = '127.0.0.1'
 const proxy = createSocket('udp4')
 const routes = new Map()
+const audio = audioFilter()
 let loss = 0,
   burst = false,
   closing = false,
@@ -58,24 +60,22 @@ proxy.on('message', (data, src) => {
       if (peer.port !== 13478 || peer.address !== loop) return
       // Drop only TURN ChannelData, leaving allocation and permission messages untouched.
       if ((msg[0] & 0xc0) === 0x40) {
+        const defer = (ms) => {
+          if (pending >= 1024) return
+          pending++
+          delayed++
+          setTimeout(() => {
+            pending--
+            if (!closing) proxy.send(msg, src.port, media)
+          }, ms)
+        }
+        if (audio.intercept(msg, src.port, defer)) return
         total++
         if (total % loss === 0 || (burst && total % 12 < 3)) {
           dropped++
           return
         }
-        if (delay) {
-          if (pending >= 1024) return
-          pending++
-          delayed++
-          setTimeout(
-            () => {
-              pending--
-              if (!closing) proxy.send(msg, src.port, media)
-            },
-            70 + (total % 5) * 5,
-          )
-          return
-        }
+        if (delay) return defer(70 + (total % 5) * 5)
       }
       proxy.send(msg, src.port, media)
     })
@@ -89,9 +89,10 @@ const launch = (path) =>
   spawn(path, [], { env, stdio: 'inherit', windowsHide: true })
 const relay = launch('target/debug/examples/relay')
 const server = launch(
-  process.argv.includes('--release')
-    ? 'target/release/avatar-server'
-    : 'target/debug/avatar-server',
+  process.env.AVATAR_TEST_SERVER ||
+    (process.argv.includes('--release')
+      ? 'target/release/avatar-server'
+      : 'target/debug/avatar-server'),
 )
 let b
 async function open(url, name, mode = 'sfu') {
@@ -171,6 +172,19 @@ try {
       '--autoplay-policy=no-user-gesture-required',
     ],
   })
+  if (process.argv.includes('--audio'))
+    await audioExperiment(open, base, audio, sample)
+  else await runSuite()
+} finally {
+  closing = true
+  relay.kill()
+  server.kill()
+  for (const s of routes.values()) s.close()
+  proxy.close()
+  await b?.close()
+}
+
+async function runSuite() {
   const a = await open(base, 'A'),
     c = await open(a.url(), 'B')
   for (const p of [a, c]) {
@@ -390,11 +404,4 @@ try {
     () => rolledBack && peers[0].signalingState === 'stable',
   )
   await relayHandover(caller, receiver)
-} finally {
-  closing = true
-  relay.kill()
-  server.kill()
-  for (const s of routes.values()) s.close()
-  proxy.close()
-  await b?.close()
 }

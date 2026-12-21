@@ -104,7 +104,7 @@ try {
             ?.getParameters().encodings[0]
         return (
           encoding('video')?.active === false &&
-          encoding('audio')?.maxBitrate === 24000
+          encoding('audio')?.maxBitrate === 16000
         )
       })
       const prev = await stats(a)

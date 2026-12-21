@@ -1,44 +1,51 @@
-# Avatar 0.9.0 · Loss recovery and classroom scaling
+# Avatar 0.10.0 · Audio under constrained bandwidth
 
-[Previous report](phase9.md) · [Decision](../adr/0024-selective-subscriptions.md) · [Reproduction](../testing/network.md)
+[Previous report](phase10.md) · [Decision](../adr/0025-audio-playout.md) · [Reproduction](../testing/network.md) · [Synthetic measurements](../../experiments/results/audio-0.10.json)
 
-## Room and subscription checks
+## Scope
 
-Windows x64, Chrome contexts with synthetic devices on one computer. One upstream per participant. The harness counted connected peers and increasing inbound audio packet and video decode counters during a common sample. It did not benchmark maximum sustained load.
+The browser requests 24 kbit/s in Save data and 16 kbit/s in Prioritize audio. Normal and reduced budgets remain 48 and 40 kbit/s. Speech capture requests one channel and optional browser processing. Each inbound audio receiver can request a temporary 60 or 100 ms playout target. A changed ICE pair clears the target. Three healthy audio windows restore the browser default. No SFU transcoding, new signaling fields or server-side recording were introduced.
 
-| Trial | SFU peers | Audio paths progressing | Video paths progressing |
-|---|---:|---:|---:|
-| 0.8 meeting, five publishers | 25 | 20 | 20 |
-| 0.9 meeting, five publishers | 25 | 20 | 15 |
-| 0.8 class, one teacher plus four listeners | 25 | 4 | 4 |
-| 0.9 class, one teacher plus four listeners | 9 | 4 | 4 |
-| 0.9 class, one teacher plus fifteen listeners | 31 | 15 | 15 |
-| 0.9 class, two publishers among sixteen | 46 | 30 | 30 |
-| 0.9 class, three publishers among sixteen | 61 | 45 | 45 |
+## Matched audio trials
 
-A fourth simultaneous publisher in the full class was refused. Revocation released subscriptions. Replaying a classroom offer after revocation failed. Manual audio-only and pinning changed video on the original peer. Full meetings still open one subscription per other participant. The video budget limits fan-out after selection settles. It does not shrink the audio mesh of subscriptions.
+Windows x64, Chrome 159.0.8154.110, Node 24.11.0, synthetic microphone, two contexts on one machine. Used the same new audio harness against the retained 0.9.0 release and the 0.10.0 release. Each topology uses forced local TURN and manual audio priority. Each row represents a 12-second intervention after seven clean seconds. The browser counters include a further 150 ms to drain pending packets.
 
-A debug five-party run timed out during concurrent compilation. The cause was not isolated. Repeated release checks passed. Do not extrapolate link counts to WAN throughput or claim support for sixteen simultaneous publishers.
+The initial 50 kbit/s pilot produced no congestion drops on 0.9.0. We then used 40 kbit/s per direction for both releases. The proxy charges audio ChannelData, UDP and IPv4. Neither video nor unrelated traffic competes for this budget.
 
-## Impairment trials
+| 40 kbit/s path | 0.9.0 proxy drops | 0.10.0 proxy drops | Concealed samples on A / B, 0.9.0 | Concealed samples on A / B, 0.10.0 |
+| --- | ---: | ---: | ---: | ---: |
+| P2P | 155 / 1,200 | 0 / 1,200 | 12.16% / 12.44% | 0% / 0% |
+| SFU | 21 / 1,200 | 0 / 1,200 | 1.42% / 1.68% | 0% / 0% |
 
-Single-host Chrome runs through the local UDP relay and SFU. Each recovery figure includes the poll interval. For the two loss phases require increasing audio jitter-buffer output, decoded video and presented video on both browsers after loss is lifted.
+With every fifth audio datagram delayed by 75 ms, all four paths delivered every packet to the browser. The receivers discarded fewer packets in the new run. Their average buffer residence time increased on three of four endpoints.
 
-| Observation | 0.8.0 baseline | 0.9.0 |
-|---|---:|---:|
-| Every seventh downstream datagram dropped for 14 s | 5.159 s | 2.849 s |
-| Three consecutive drops per twelve for 10 s | 5.750 s | 2.829 s |
-| Normal indicator after periodic loss | 21.274 s | 18.981 s |
-| Packet and decode check after a 2.5 s outage | 0.508 s | 0.512 s |
+| Delayed path | Discards across both receivers, 0.9.0 to 0.10.0 | Concealed A / B, 0.9.0 | Concealed A / B, 0.10.0 | Mean buffer ms A / B, 0.9.0 to 0.10.0 |
+| --- | ---: | ---: | ---: | ---: |
+| P2P | 76 to 40 | 7.76% / 4.89% | 3.85% / 2.66% | 62 / 72 to 75 / 68 |
+| SFU | 91 to 36 | 7.62% / 7.45% | 3.11% / 3.00% | 58 / 60 to 76 / 77 |
 
-The two runs discarded 321 and 323 channel datagrams in the first phase and 415 and 393 in the second. Both receivers advanced audio while video was held. Checks include variable delay of 70–90 ms and negotiation of Opus in-band FEC on the new server. There is no claim of audible quality improvement from FEC. An intermediate build took 2.54 seconds after the complete outage. We found that silence concealment followed by reported loss could double-count the interruption. The final controller separates those samples and rebases video after an intentional pause.
+With every eighth audio packet deliberately removed, both releases lost 150 of 1,200 per topology. P2P concealment changed from 11.04% / 9.88% to 10.31% / 10.57%. The second receiver got worse. SFU concealment changed from 11.75% / 10.83% to 9.99% / 9.92%. Mean buffer time rose from 14–20 ms to 40–42 ms. A buffer cannot recover packets that never arrive. The evidence for a P2P benefit under this fixed loss pattern is weak.
 
-The P2P relay trial lost 408 channel datagrams during a 10.5-second burst phase. Both browsers stayed on a single peer and audio counters progressed. Both presented new video with advancing audio at 2.577 seconds after loss ended. A trial before applying receiver limits on receipt measured 4.603 seconds. The browser now serializes parameter updates with only the latest budget pending. These single observations cannot establish a typical latency or isolate a causal effect.
+These are individual local trials. Exact encoded payloads, scheduling and prior phase history can differ. The experiments do not isolate the effect of each change. They cannot establish speech intelligibility, user-perceived delay, mobile quality or a minimum Internet bitrate.
 
-The SFU comparator reported 17 aligned intervals with two-way audio and video in both runs. The baseline had 30 aligned intervals and the new trial had 39 because sampling accelerates during impairment. The new trial reported more concealed audio (12.09% and 12.76% versus 9.67% and 9.37%) and longer total reported freezes (6.781 and 3.679 seconds versus 1.085 and 1.470). The trials differ in duration, delivered packet patterns, timestamps and sample weighting. Faster post-loss presentation alone does not establish better overall quality.
+## Combined voice and picture
 
-## Verification and next gate
+The separate automatic SFU trial dropped 343 downstream channel datagrams during periodic loss and 395 during burst loss. The first successful polls for new audio output, decoded frames and presented video on both browsers came 2.565 s and 2.815 s after the respective phases. The Normal indicator returned after 18.645 s in the periodic trial. The delay phase held 1,539 datagrams for 70–90 ms. After a separate 2.5 s interruption, both sides had new packets and decoded video at the 509 ms poll.
 
-Rust formatting, locked builds, Clippy, workspace tests, documentation, TLS, 21 JS checks, Chrome and Edge calls, local TURN impairment, resumable P2P and SFU migration checks passed. Independent local Coturn trials verified media on UDP and TCP after signaling recovery. The UDP trial also removed the forwarding mappings. The first successful recovery checks were at 3.107 and 2.319 seconds respectively. The local room probes use synthetic media. No new physical Wi-Fi handover or public TURN trial was performed.
+The comparator paired 37 SFU windows. Both sides had audio and decoded video in 17. Audio output advanced in 37 and 36 windows, respectively. Across the mixed phases the receivers reported audio RTP loss of 8.33% / 8.34%, concealment of 12.00% / 11.36% and average buffer time of 44.39 / 47.60 ms. These are separate from the audio-only rows.
 
-Repeat with matched-duration, per-phase packet traces, audio playout and freeze measurements. Profile sustained CPU, memory, port consumption and participant churn before raising admission again. Test physical devices on two networks and a routable authenticated TURN relay when available.
+The P2P burst phase discarded 397 channel datagrams. Both endpoints advanced audio output and presented new video at the 2.824 s poll after impairment. Two signaling interruptions and ICE restarts retained the original session and peer. These are poll times, including sampling overhead.
+
+## Verification and failures
+
+Locked debug and release builds embedded the current Vite assets. Formatting, strict workspace Clippy, workspace tests, the comparator test, Rust documentation, HTTPS checks and 24 JavaScript tests passed. A first Rust test run tried to relink the active relay executable on Windows and failed with LNK1104. Repeating after the relay exited passed.
+
+The first three-party browser trial failed an audio-only check. The tile can hide before the server confirms the video gate, while queued frames can still decode. The revised test waits for the targeted acknowledgement and a bounded drain period. It then verifies continued audio on that subscription, stationary video for 1.2 seconds, a moving third participant and confirmed restoration on the same connection.
+
+The revised Chrome and Edge runs passed, including recording, screen sharing, classroom permissions, ICE recovery and cleanup. The hybrid trial passed direct media, rollback, migration and fallback. The five-party meeting reached 25 SFU peers with 20 progressing audio paths and 15 progressing video paths. The 16-seat classroom reached 31, 46 and 61 peers with one, two and three publishers. Grant and revocation tests passed. These short probes do not establish sustainable load.
+
+The local Docker Coturn trials verified the original session, peer connection and fresh ICE credentials. Both browsers advanced received packets, audio output and decoded video. The first successful recovery checks were at 2.702 s over UDP and 2.323 s over TCP. UDP also lost its local forwarding mappings. Neither trial switched a physical network.
+
+## Next gate
+
+A phone was unavailable for this release. No public tunnel or external relay was opened. The [0.8 physical observations](phase9.md) do not validate this build. Repeat the [phone and computer trial](../testing/handover.md), including actual speech and motion in both directions. Compare reports for Wi-Fi, cellular and the return to Wi-Fi. Test an authenticated routable TURN host separately. Repeat with speech, noise and competing traffic before generalizing the congestion result. Revisit the extra buffering cost for isolated loss.

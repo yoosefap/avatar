@@ -1,73 +1,14 @@
-# آواتار | Avatar
+# Avatar
 
-موتور آزمایشی تماس تصویری و کلاس آنلاین با Rust. رابط فارسی و انگلیسی داخل فایل اجرایی قرار دارد. اجرای محلی به Node، پایگاه داده یا سرویس تماس بیرونی نیاز ندارد.
+Avatar is a self-hosted Rust video conferencing engine for two-person calls, group meetings and live classes. A single executable serves the Persian and English Vue client, room controls and WebRTC media. It needs no database, Node runtime or hosted conferencing service at run time.
 
-## نسخهٔ ۰٫۹
+**Version 0.10.0 is a controlled pilot.** The new audio policy lowers the Opus bitrate on constrained links and asks compatible receivers for extra time to absorb late packets. The [lab report](docs/roadmap/handoff.md) separates congestion drops, deliberate packet loss, discarded packets and concealment. The latest physical phone handover remains an open test.
 
-**کلاس آنلاین** تا ۱۶ نفر می‌پذیرد. شنونده‌ها در فهرست حاضران دیده می‌شوند و فقط افراد دارای اجازهٔ ارسال روی صحنه هستند. با ۱۶ نفر، حداکثر سه فرستنده، شامل مدرس، می‌توانند هم‌زمان صدا و تصویر بفرستند. تعداد مجوزها بالای فهرست حاضران دیده می‌شود. برای نوبت دادن به نفر بعد، ارسال یکی از افراد را قطع کنید. اگر تعداد مجوزهای فعال برای پذیرش نفر جدید زیاد باشد، ورود او تا کاهش مجوزها ممکن نیست.
+[Engineering guide](docs/index.md) · [LAN](docs/deployment/lan.md) · [Internet and TURN](docs/deployment/internet.md) · [Device tests](docs/testing/field.md) · [Security boundaries](docs/security/threats.md)
 
-**جلسهٔ گروهی** تا ۸ نفر می‌پذیرد. در حالت خودکار اولویت دریافت تصویر با فرد انتخاب‌شده، اشتراک صفحه و گویندهٔ فعال است. پس از تنظیم مسیرها هر نفر تا سه تصویر از دیگران می‌گیرد. برای انتخاب تصویر روی قاب بزنید. حالت کم‌مصرف یک تصویر را نگه می‌دارد. صدای سایر افراد مجاز همچنان دریافت می‌شود. ضبط محلی هم از تصویرهای دریافتی میزبان استفاده می‌کند.
+## Start a local call
 
-هنگام تغییر مسیر رسانه، آواتار آمار افت بستهٔ مسیر قبلی را کنار می‌گذارد و برای دو بازهٔ سنجش نرخ ارسال تصویر را محدود می‌کند. در افت شدید صدا، وضعیت شبکه را زودتر می‌سنجد و در صورت تداوم اختلال، تصویر را موقتاً متوقف می‌کند. اگر فقط تصویر در مسیر SFU گیر کند، مرورگر می‌تواند بدون قطع صدا یک فریم کلیدی تازه بخواهد. برای [آزمون جابه‌جایی شبکه](docs/testing/handover.md) در هر دو دستگاه صفحه را باز نگه دارید و پس از تغییر شبکه، دریافت صدا و حرکت تصویر را در هر دو جهت بررسی کنید.
-
-تا نمایش اولین فریم، قاب انتظار را می‌بینید. خاموش بودن دوربین، حالت فقط صدا و تأخیر در دریافت تصویر جداگانه نمایش داده می‌شوند. هنگام تغییر شبکه، مرورگر پاسخ سیگنالینگ و پیشرفت دریافت بسته‌ها را بررسی می‌کند. در گوشی از دکمهٔ تنظیمات تماس برای دسترسی به بازیابی رسانه و آزمون تماس استفاده کنید.
-
-رابط واکنش‌گرا با Vue و Vite، پیش‌نمایش، حالت روشن و تیره، پنل جمع‌شوندهٔ حاضران و گفت‌وگو، تمام‌صفحه در مرورگرهای سازگار و دکمهٔ بازیابی رسانه در دسترس است. در صورت مسدود شدن پخش خودکار، ویدئو ابتدا بی‌صدا پخش می‌شود. برای شنیدن صدا «پخش صدا» را بزنید. «اشتراک صفحه» در مرورگرهای پشتیبانی‌شده روی اتصال امن فعال است.
-
-**ضبط محلی** را میزبان درخواست می‌کند. پس از تأیید هر شرکت‌کننده، صدای جلسه و تصویرهای دریافتی میزبان به همراه دوربین یا صفحهٔ اشتراکی او در یک فایل محلی ثبت می‌شوند. اگر دوربین خاموش باشد، فقط نام نمایش داده می‌شود. اگر همه ظرف ۶۰ ثانیه پاسخ مثبت ندهند، درخواست لغو می‌شود. هر عضو می‌تواند رضایتش را پس بگیرد. تغییر اعضا یا قطع سیگنالینگ میزبان ضبط را متوقف می‌کند. پیش از بستن صفحه، توقف ضبط و دانلود فایل را بررسی کنید. سقف هدف ۱۵ دقیقه یا ۲۴۰ مگابایت است. فایل با فرمت WebM یا MP4 بسته به مرورگر ذخیره می‌شود. مرورگر فایل را به سرور ارسال نمی‌کند. میزبان مسئول نگهداری و حذف نسخهٔ دانلودشده است.
-
-### اجرای Coturn اختصاصی محلی
-
-پس از ساخت برنامه با دستورهای پایین و شروع Docker، از ریشهٔ مخزن اجرا کنید.
-
-```powershell
-npm run coturn:serve
-```
-
-این فرمان یک Coturn جداگانه با کلید تصادفی موقت و اعتبار زمان‌دار برای هر شرکت‌کننده ایجاد می‌کند. پس از آزمون دوسویهٔ اجباری رله و بازیابی ICE، صفحهٔ [آواتار محلی](http://127.0.0.1:18785) را باز و حالت «مستقیم» را انتخاب کنید. از دو مرورگر روی همین رایانه استفاده کنید. برای توقف Ctrl+C یا دستور docker stop با نام کانتینر چاپ‌شده را به کار ببرید. برای آزمون و پاک‌سازی خودکار، npm run coturn را اجرا کنید.
-
-مسیر پیش‌فرض UDP است. Docker پورت ۱۳۴۷۹ را فقط روی رابط محلی منتشر می‌کند. یک واسط محدود روی نشانی IPv4 خصوصی همین رایانه و پورت موقت، فقط بسته‌های همین نشانی را به رله می‌فرستد. برای انتخاب کارت شبکه، متغیر AVATAR_TEST_IP را برابر IPv4 خصوصی همان کارت قرار دهید. برای آزمایش مستقل TCP از دستور npm run coturn:tcp استفاده کنید. در آزمون UDP، نگاشت‌های واسط و اتصال سیگنالینگ قطع می‌شوند و بازگشت صدا و تصویر با شناسهٔ قبلی بررسی می‌شود. مقصد رله به خودش محدود است. مرورگر گوشی روی شبکهٔ دیگر به این نشانی دسترسی ندارد. برای رلهٔ عمومی [راهنمای استقرار اینترنتی](docs/deployment/internet.md) و [آزمون دو دستگاه](docs/testing/handover.md) را بخوانید. تنظیمات SFU با فهرست مجاز تک‌مقصد برای دو تخصیص P2P کافی نیست. راز مشترک را هرگز در رابط یا مخزن نگذارید.
-
-
-## بازیابی تماس
-
-پس از قطع کوتاه ارتباط با سرور، مرورگر می‌تواند با همان شناسه، مجوزها و مسیرهای رسانه به جلسه برگردد. سرور پس از تشخیص قطع اتصال تا ۲۵ ثانیه صندلی را نگه می‌دارد. مسیر ICE دوباره بررسی می‌شود. در جابه‌جایی بین وای‌فای و اینترنت همراه ممکن است مکث رخ دهد. [راهنمای آزمون اینترنتی TURN و تغییر شبکه](docs/testing/handover.md)
-
-## آزمون تماس و اولویت صدا
-
-وقتی گیرندهٔ تماس مستقیم افت کیفیت صدا را تشخیص می‌دهد، از فرستنده درخواست می‌کند نرخ تصویر را کاهش دهد. در وضعیت شدید، صدا در اولویت قرار می‌گیرد و ویدئو موقتاً متوقف می‌شود. بازیابی کیفیت تدریجی است. گزینهٔ «آزمون تماس» برای مقایسهٔ محلی کیفیت روی دو دستگاه است. [راهنمای آزمون و تحلیل گزارش‌ها](docs/testing/field.md)
-
-## تماس خودکار
-
-برای جلسه، «خودکار» را انتخاب کنید و لینک دعوت را به نفر دوم بدهید. نشانگر P2P یعنی رسانه بین دو مرورگر ردوبدل می‌شود و ممکن است از TURN عبور کند. با ورود نفر سوم، آواتار هم‌زمان مسیرهای SFU را آماده می‌کند و پس از تأیید هر سه مرورگر، تماس مستقیم را می‌بندد. اگر آماده‌سازی شکست بخورد، نفر سوم خارج می‌شود و دو نفر اول روی مسیر مستقیم می‌مانند. پس از انتقال موفق، با خروج نفر سوم جلسه روی SFU باقی می‌ماند.
-
-برای تماس صرفاً دونفره «مستقیم» را انتخاب کنید. در این حالت نفر سوم اجازهٔ ورود ندارد. اتصال مستقیم ممکن است IP شما را به طرف مقابل نشان دهد. برای شرکت‌کنندگان ناشناس و مدیریت پخش رسانه از SFU استفاده کنید. کلاس همیشه روی SFU است. برای غیرفعال‌کردن تماس مستقیم در سرور، مقدار `RTC_ALLOW_P2P=false` را تنظیم کنید.
-
-[جزئیات انتقال](docs/adr/0006-hybrid-p2p-sfu.md) · [گزارش مرحله](docs/roadmap/handoff.md)
-
-## تماس اینترنتی بین دستگاه‌ها
-
-نسخهٔ ۰٫۵ از HTTPS، آدرس عمومی رسانه، بازهٔ UDP، اتصال از طریق TURN و بازیابی ICE پشتیبانی می‌کند. مسیر TURN/UDP و افت بسته با دو مرورگر آزمایشی روی یک دستگاه تأیید شده‌اند. در یک تماس آزمایشی مستقیم بین رایانه و گوشی با اینترنت همراه، کاربر صدا و تصویر دوطرفه را تأیید کرد. کیفیت کمی آن تماس اندازه‌گیری نشد. برای استقرار محدود به [راهنمای اینترنت و TURN](docs/deployment/internet.md) و [نتایج آزمون](docs/testing/network.md) مراجعه کنید. در نوار جلسه می‌توانید کیفیت خودکار، مصرف کم یا اولویت با صدا را انتخاب کنید.
-
-## شروع سریع روی ویندوز
-
-اگر کد را از GitHub گرفته‌اید با دستور ساخت پایین صفحه فایل اجرایی را در target/release بسازید. پوشهٔ dist فقط به‌صورت محلی ایجاد شده است.
-
-۱. فایل `dist/avatar-0.9.0-windows-x64/avatar-server.exe` را اجرا کنید. پنجرهٔ آن را باز نگه دارید. اگر سرور از قبل روشن است، مستقیم به گام بعد بروید.
-
-۲. در Chrome یا Edge به [صفحهٔ آواتار](http://localhost:8080) بروید. نام را بنویسید، دوربین و میکروفون را بررسی کنید و «جلسه» یا «کلاس درس» را انتخاب کنید. اگر دسترسی به دستگاه‌ها را ندهید می‌توانید شنونده باشید.
-
-۳. «کپی لینک دعوت» را بزنید و لینک را در پنجرهٔ ناشناس روی **همین رایانه** باز کنید. برای نفر سوم از نمایه‌ای جدا یا مرورگر دیگری استفاده کنید. برای پیشگیری از بازخورد صوتی هدفون بگذارید یا میکروفون‌های اضافی را خاموش کنید. اگر دوربین هم‌زمان در چند برنامه قابل استفاده نیست، برنامهٔ دیگر را ببندید.
-
-۴. در کلاس، دانشجو دست بلند می‌کند و مدرس «اجازه» را می‌زند. سپس دانشجو خودش صدا یا تصویر را وصل می‌کند. «قطع» جلوی ارسال هر دو به دیگران را می‌گیرد. «فقط صدا» دریافت تصویر همان شخص را برای شما متوقف می‌کند. با کلیک روی یک تصویر آن را بزرگ کنید. اشتراک صفحه جای دوربین را می‌گیرد. صدای سیستم به اشتراک گذاشته نمی‌شود.
-
-۵. برای جلوگیری از ورود دوباره پس از اخراج، ابتدا اتاق را قفل کنید. «خروج» فقط شما را خارج می‌کند. «پایان برای همه» لینک را باطل می‌کند. برای توقف سرور در پنجرهٔ اجرا Ctrl+C بزنید. اطلاعات اتاق‌ها و چت ماندگار نیستند.
-
-**مرز استفاده** — این نسخه برای آزمایش محلی و شبکهٔ داخلی مورد اعتماد طراحی شده است. لینک localhost روی دستگاه دیگر به سرور شما نمی‌رسد. برای اتصال رسانه حتی روی یک دستگاه ممکن است یک رابط دارای IPv4 خصوصی فعال لازم باشد. اگر تصویر نمی‌آید وضعیت UDP و مجوز دوربین را بررسی کنید. سقف پذیرش اتاق تضمین ظرفیت سرور یا کیفیت تماس روی اینترنت نیست. نام‌ها خوداظهاری‌اند. لینک دعوت را خصوصی نگه دارید. محرمانگی سرتاسری در برابر سرور وجود ندارد. این نسخه را مستقیماً روی اینترنت عمومی باز نکنید.
-
-## ساخت و آزمون
-
-با Rust پایدار، ابزار لینک سیستم و در ویندوز MSVC به همراه Windows SDK بسازید. برای ساخت رابط به Node 24 و برای آزمون مرورگر به Chrome نصب‌شده نیاز است. پیش از هر ساخت Rust، در صورت تغییر رابط، npm run build را اجرا کنید. اجرای عادی سرور نیازی به npm ندارد.
+Build from the repository root with stable Rust, a system linker, Node.js 24 and npm. On Windows install the MSVC build tools and Windows SDK. The Rust binary embeds the Vite output. Rebuild the client before recompiling Rust whenever web sources change.
 
 ```powershell
 npm ci --ignore-scripts
@@ -75,24 +16,71 @@ npm run build
 cargo run --release --locked --bin avatar-server
 ```
 
+If you already have the Windows build, run `avatar-server.exe` from its extracted folder. Leave the console open. The local distribution under `dist/` is generated separately from the source checkout.
+
+1. Open [localhost:8080](http://localhost:8080) in Chrome or Edge. Check the preview and enter a display name. You can listen without granting device access.
+2. Select **Meeting** and **Automatic**. Use **Invite** and open the link in a private window on the same computer. Use a separate profile for a third participant. Wear headphones or mute extra microphones.
+3. Speak in both directions and check for moving video. A working chat only confirms signaling. If playback is blocked, use the audio playback control. A waiting tile stays visible until a frame is available.
+4. Choose **Leave** to exit or end the room as host to invalidate its invite. Stop the server with Ctrl+C. Rooms, chat and sessions do not survive a restart.
+
+A localhost link only works on that computer. An active private IPv4 interface may be needed even locally. For another device, use [trusted LAN HTTPS](docs/deployment/lan.md) or the [controlled Internet setup](docs/deployment/internet.md). Keep invites private. Display names are self-reported. Lock the room before removing a guest to prevent a fresh join with the same invite.
+
+## Choose a route
+
+| Mode | Admission | How media travels |
+| --- | --- | --- |
+| Direct | Two people | One browser peer connection, potentially via TURN. A third join is denied. |
+| Automatic | Up to eight | Starts with P2P. The third join stages SFU connections while the original call stays open. |
+| Server (SFU) | Up to eight | Each participant publishes once and subscribes to other participants via the Rust selective forwarding unit. |
+| Classroom | Up to sixteen | Always SFU. Only permitted publishers appear on stage. At sixteen seats, at most three people including the teacher can publish at once. |
+
+Automatic mode commits the switch after all three browsers acknowledge readiness. On migration failure the newcomer leaves and the original pair stays on its direct path. Once committed, the room remains on the SFU when someone leaves. Direct mode can reveal network addresses to the other person. Use `RTC_ALLOW_P2P=false` to enforce server routing. The SFU terminates media encryption. These limits govern admission and do not guarantee capacity.
+
+In class a student raises a hand and the teacher grants publication. The student starts their own microphone or camera. Revocation stops both from reaching others. If the class cannot admit another member, reduce the number of active publishers. The [admission policy](docs/adr/0024-selective-subscriptions.md) explains the 64-peer budget.
+
+## During a call
+
+- **Layout and devices** — Switch camera or microphone, change theme, open chat or the participant panel, and use fullscreen where supported. Select a tile to prioritize it. Automatic SFU selection keeps up to three remote videos after selection settles, prioritizing the chosen speaker, shared screens and sustained speech. A per-person audio-only control suppresses just that video.
+- **Weak networks** — Save data reduces camera bitrate and keeps up to one remote SFU video. Prioritize audio pauses video without releasing the camera. Return to automatic for gradual recovery. A direct receiver can ask its peer for a stricter budget. Audio caps are 48, 40, 24 and 16 kbit/s across the four levels. Extra buffering can trade conversational latency for fewer late discards. See the [audio policy](docs/adr/0025-audio-playout.md).
+- **Reconnect** — The server holds a resumable seat for 25 seconds after it detects transport loss. The browser probes signaling, restarts ICE when needed and rebases quality measurements on the new candidate pair. Keep the tab visible. Use the media recovery control if playback stalls. On mobile, open call settings for diagnostic controls.
+- **Screen sharing** — In a supported secure browser, share a display in place of the camera. System audio is excluded. Stop sharing to restore the camera.
+- **Local recording** — The host requests consent from everyone. The request expires after 60 seconds. Any participant can revoke consent. Membership changes and loss of host signaling stop recording. The host browser captures meeting audio, its own camera or shared screen, and the remote video it receives. Unavailable cameras have a name tile. Check the WebM or MP4 download before closing the page. The stop targets are 15 minutes or 240 MiB. The host manages the local file and its deletion. Avatar does not upload the recording.
+
+## Run a private Coturn trial
+
+With Docker running and a release build available, use `npm run coturn:serve`. After the relay and recovery checks pass, open [the local trial](http://127.0.0.1:18785) in two browsers on this computer and choose Direct. Stop with Ctrl+C or `docker stop` followed by the printed container name. For unattended runs use `npm run coturn` and `npm run coturn:tcp` separately.
+
+The script uses a temporary secret, time-limited credentials and a restricted relay destination. Docker publishes port 13479 on loopback. For UDP a bounded forwarder accepts only this host's private IPv4 source on an ephemeral port. Set `AVATAR_TEST_IP` to select the interface. The UDP test clears forwarding mappings and interrupts signaling. Both browser tests check resumption, audio packets, jitter buffer output and decoded video. A phone on a different network cannot reach this local fixture. Follow the [handover procedure](docs/testing/handover.md) for a routable, authenticated relay.
+
+## Develop and verify
+
+The [workspace map](docs/architecture/overview.md) separates the Axum room API and WebSocket lifecycle from UDP forwarding. See the [signaling protocol](docs/protocols/signaling.md), [decision records](docs/adr/README.md) and [dependency notices](THIRD_PARTY_NOTICES.md). For Vue development, run the default server and `npm run dev` in separate terminals and open [127.0.0.1:5173](http://127.0.0.1:5173).
+
+Run from a fresh PowerShell 7 session after building the web client. The browser suite uses installed Chrome and synthetic media. Run media probes sequentially. The 16-seat test is a separate local check.
+
 ```powershell
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
+cargo test --locked --example compare
 cargo doc --workspace --no-deps --locked
 cargo build --locked
+./tests/tls.ps1
 cargo build --release --locked
 node --test tests/quality.mjs tests/field.mjs tests/continuity.mjs tests/local-udp.mjs
-cargo build --locked --example relay
+cargo build --locked --example relay --example compare
 node tests/turn.mjs --release
 cargo run --locked --example compare -- .lab/turn-side-0.json .lab/turn-side-1.json
+node tests/turn.mjs --release --audio
+node scripts/run-test.mjs --release
 node scripts/run-test.mjs --release --hybrid
 node scripts/run-test.mjs --release --scale
 node scripts/run-test.mjs --release --scale --seats=16
-node scripts/run-test.mjs --release
 $env:BROWSER='msedge'
 node scripts/run-test.mjs --release
-./tests/tls.ps1
+Remove-Item Env:BROWSER
+npm run coturn
+npm run coturn:tcp
 ```
 
-[راهنمای شبکهٔ داخلی](docs/deployment/lan.md) · [گزارش تحویل](docs/roadmap/handoff.md) · [طراحی و مستندات انگلیسی](docs/index.md) · [فهرست وابستگی‌ها](THIRD_PARTY_NOTICES.md)
+Use the [network lab](docs/testing/network.md) to reproduce impairment phases and the [field guide](docs/testing/field.md) to compare two local JSON reports. Browser tests on one machine cannot confirm phone audio quality, a carrier change or public TURN reachability.

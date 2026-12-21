@@ -1,16 +1,29 @@
-# آواتار روی اینترنت | نسخهٔ آزمایشی ۰٫۲
+# Controlled Internet deployment
 
-این راهنما برای آزمایش محدود با دو دستگاه روی دو شبکه است. از دامنه و IP واقعی خودتان استفاده کنید. دامنه‌ها و آدرس‌های زیر نمونه و غیرقابل‌اتصال‌اند. سرور عمومی در این پروژه تأمین نشده است.
+This guide assumes a host you control, routable media ports and a trusted HTTPS origin. The repository supplies no public host or relay. Replace the reserved example names and addresses. Use the [LAN guide](lan.md) for a private subnet and the [local Coturn trial](../../README.md#run-a-private-coturn-trial) for two browsers on one computer.
 
-## ۱. مسیرهای ارتباطی
+## Plan the paths
 
-- سرور Avatar باید یک IPv4 محلی فعال و یک IPv4 عمومی با مسیر ورودی UDP داشته باشد. روی VPS با IP عمومی مستقیم، هر دو مقدار می‌توانند برابر باشند. پشت NAT یک‌به‌یک، بازهٔ UDP را با **همان شمارهٔ پورت** به رابط محلی هدایت کنید. پشت CGNAT بدون مسیر ورودی، TURN سمت مرورگر به‌تنهایی دسترسی به SFU را برقرار نمی‌کند.
-- برای نام سرور گواهی معتبر با زنجیرهٔ کامل و کلید خصوصی PEM تهیه کنید. DNS و پورت مبدأ مرورگر باید با نشانی HTTPS یکسان باشند. برای این نمونه TCP 8443 و UDP 50000 تا 50511 را در مسیر سرور فراهم کنید. تنظیمات HTTP و UDP جدا هستند. هر اتصال WebRTC یک سوکت رسانه لازم دارد و در یک اتاق کامل با N کاربر تا N² اتصال ایجاد می‌شود.
-- روی میزبان مجزای TURN، احراز هویت زمان‌دار سازگار با Coturn، سهمیهٔ تخصیص، محدودیت مصرف و محدودیت مقصد به IP سرور رسانه را تنظیم کنید. [نمونهٔ تنظیمات](../../configs/coturn.conf.example) را با [راهنمای Coturn](https://github.com/coturn/coturn/blob/master/examples/etc/turnserver.conf) تطبیق دهید. گواهی TURN باید برای نام همان رله معتبر باشد. برای نمونهٔ زیر ورودی UDP و TCP روی 3478، TLS روی TCP 5349 و UDP تخصیص رله روی 52000 تا 52511 لازم است. مسیر بین رله و SFU همچنان UDP است. ساعت‌ها باید همگام باشند.
+| Endpoint | Example inbound ports | Purpose |
+| --- | --- | --- |
+| Avatar | TCP 8443 | HTTPS page, room API and secure WebSocket |
+| Avatar | UDP 50000–50511 | ICE, DTLS-SRTP and RTCP on the SFU |
+| Separate Coturn host | UDP and TCP 3478, TCP 5349 | TURN client connections, including TLS on 5349 |
+| Separate Coturn host | UDP 52000–52511 | Allocated relay ports to authorized peers |
 
-## ۲. اجرای سرور
+Use an active local IPv4 interface. On a directly attached public address, the local and advertised IPs can be equal. With one-to-one NAT, forward the advertised UDP range to the local interface preserving port numbers. A signaling tunnel cannot make an unreachable SFU address routable. Browser TURN still needs a UDP path from the relay to the SFU. An ISP's carrier-grade NAT without inbound routing may prevent this.
 
-در PowerShell 7، از ریشهٔ مخزن پس از ساخت نسخهٔ Release اجرا کنید. دو کلید تصادفی مستقل با دست‌کم ۳۲ نویسهٔ ASCII بدون فاصله بسازید. کلید ساخت اتاق را فقط به میزبان‌های مجاز بدهید. مقدار دوم باید همان راز مشترک Coturn باشد. آن را به مرورگر، مخزن یا گزارش‌ها منتقل نکنید.
+Each SFU peer uses a media socket. A full meeting with N publishers targets N² peers. Classes with P permitted publishers target N + (N − 1) × P. Size the host port range across rooms, including pending and retained sessions.
+
+## Configure a restricted relay
+
+Use the [sample Coturn configuration](../../configs/coturn.conf.example) for an SFU-only deployment. Replace addresses, realm, certificate chain and key paths. Provision the shared secret privately on both servers. Keep allocation quotas, bandwidth limits, destination controls and an independent firewall. Synchronize clocks. The relay certificate must cover the relay hostname.
+
+The sample only permits the SFU destination. Set `RTC_ALLOW_P2P=false` for this arrangement. Relaying both ends of a Direct call requires a separate policy allowing those two allocations to communicate. Use a dedicated test relay restricted to the intended peers. Never open unrestricted relay egress to make a test pass.
+
+## Start the server
+
+After the [release build](../../README.md#start-a-local-call), run from the project root in PowerShell 7. Use independent random secrets of at least 32 visible ASCII characters with no spaces. Enter the Coturn signing secret only on the servers.
 
 ```powershell
 $env:RTC_BIND='10.0.0.8'
@@ -22,6 +35,7 @@ $env:RTC_CREATE_KEY=Read-Host 'Room creation key' -MaskInput
 $env:RTC_MEDIA_IP='10.0.0.8'
 $env:RTC_PUBLIC_IP='203.0.113.8'
 $env:RTC_UDP_RANGE='50000-50511'
+$env:RTC_ALLOW_P2P='false'
 $env:RTC_STUN_URLS='stun:turn.example.org:3478'
 $env:RTC_TURN_URLS='turn:turn.example.org:3478?transport=udp,turn:turn.example.org:3478?transport=tcp,turns:turn.example.org:5349?transport=tcp'
 $env:RTC_TURN_SECRET=Read-Host 'TURN shared secret' -MaskInput
@@ -29,20 +43,30 @@ $env:RTC_ICE_POLICY='all'
 .\target\release\avatar-server.exe
 ```
 
-متغیرهای محیطی را فرایند سرور می‌خواند. فایل .env به‌طور خودکار بارگذاری نمی‌شود. پس از تغییرات سرور را مجدداً اجرا کنید. نشست‌های جاری از بین می‌روند. برای بازگشت به حالت محلی یک پوستهٔ تازه باز کنید.
+Avatar reads process environment variables at startup. It does not load a .env file. Restarting invalidates existing rooms. Close the shell and start in a clean environment to restore local defaults.
 
-## ۳. آزمون پذیرش روی دو شبکه
+| Setting | Default and validation |
+| --- | --- |
+| `RTC_BIND`, `RTC_PORT` | 127.0.0.1 and 8080. Bind a specific IPv4 interface. |
+| `RTC_ORIGIN`, `RTC_CERT`, `RTC_KEY` | HTTPS origin without a trailing slash, full chain and key in PEM. Port must match the listener. Required off loopback. |
+| `RTC_CREATE_KEY` | Required with HTTPS. Protects creation and metrics. Guests receive only an invite. |
+| `RTC_MEDIA_IP`, `RTC_PUBLIC_IP` | Pin local SFU address and optionally advertise a public IPv4. Advertising requires TLS and a pinned media IP. |
+| `RTC_UDP_RANGE` | Inclusive range with at least 16 ports above 1023. Defaults to 50000–50511 with an advertised address, otherwise dynamic. |
+| `RTC_ALLOW_P2P` | Defaults to true. False forces server routing. |
+| `RTC_STUN_URLS`, `RTC_TURN_URLS` | Optional comma-separated lists, at most eight entries each. Keep credentials out of URLs. |
+| `RTC_TURN_SECRET` | Signing secret for time-limited browser credentials. For an isolated trial, the [temporary account](../testing/handover.md) is a separate authentication option. |
+| `RTC_ICE_POLICY` | Defaults to all. Relay requires TURN URLs and credentials. |
 
-۱. از دستگاه اول، مبدأ HTTPS تنظیم‌شده را باز و با کلید ساخت اتاق یک جلسه ایجاد کنید. لینک دعوت را در دستگاه دوم روی اینترنت موبایل باز کنید. در هر دو سمت مجوز دوربین و میکروفون را بدهید.
+## Verify reachability
 
-۲. دریافت صدا و حرکت تصویر، تغییر جهت دوربین، اشتراک صفحه و خروج را بررسی کنید. عبارت TURN در نوار کیفیت یعنی دست‌کم یک مسیر انتخابی این مرورگر از رله عبور می‌کند. در حالت all مرورگر می‌تواند مستقیم به SFU برسد.
+1. Open the configured origin on a computer. Create a meeting and share the invitation privately with a phone using cellular data. Allow camera and microphone access.
+2. Check both directions of speech and motion. Try camera switching and screen sharing. A TURN indicator means at least one selected path involves a relay. With the default policy, a browser may reach the SFU directly.
+3. Restart with `RTC_ICE_POLICY=relay` and create a new room. For a TLS-only trial retain only the turns URL with TCP transport. Check each local selected candidate and advancing audio and video counters. Use the [handover checklist](../testing/handover.md) to record actual network transitions.
+4. Test **Save data**, **Prioritize audio** and the return to automatic. A paused video sender may keep its camera open.
+5. If only signaling works, check the selected media interface, UDP forwarding in both directions, relay ACLs, credentials and clock alignment. Keep TLS and access checks enabled while debugging.
 
-۳. برای اطمینان از کارکرد مسیر رله، سرور را با RTC_ICE_POLICY برابر relay دوباره راه بیندازید و اتاق تازه بسازید. برای آزمون انحصاری TLS فقط نشانی turns با transport=tcp را نگه دارید. تمام مسیرهای انتخاب‌شده باید از نوع relay باشند. نوع محلی مسیر، افزایش packetsReceived صوت و framesDecoded تصویر را از آمار WebRTC ثبت کنید. آزمون محلی شامل رلهٔ UDP آزمایشگاهی و Coturn با اتصال TCP است. آزمون TLS رله و سمت اینترنتی Coturn هنوز باز هستند.
+## Monitor and restrict access
 
-۴. «مصرف کم» نرخ ارسال دوربین را محدود و در گروه، دریافت تصاویر فرعی را متوقف می‌کند. با کلیک روی تصویر، شخص اصلی را انتخاب کنید. «اولویت با صدا» ارسال و دریافت تصویر را تعلیق می‌کند. برای برگشت به حالت عادی «کیفیت خودکار» را انتخاب کنید. این کنترل، دسترسی دوربین را لغو نمی‌کند.
+GET /health checks HTTP reachability. GET /metrics requires the creation bearer key when configured. Monitor `rtc_rooms`, `rtc_members`, `rtc_sfu_links`, `rtc_session_resumes_total`, `rtc_ingress_packets_total`, `rtc_ingress_payload_bytes_total` and `rtc_write_errors_total`. SFU ingress counters exclude P2P traffic. Keep diagnostics private.
 
-۵. اگر صفحه باز می‌شود ولی رسانه نمی‌رسد، ابتدا تطابق RTC_MEDIA_IP با کارت شبکه، سپس نگاشت UDP، سیاست دسترسی رله، کلید مشترک و زمان سرورها را بررسی کنید. پاسخ موفق health فقط وضعیت وب را نشان می‌دهد. گواهی و کنترل دسترسی را برای رفع اشکال غیرفعال نکنید.
-
-## محدودیت امنیتی
-
-این نسخه برای آزمایش کنترل‌شده است. لینک دعوت مجوز ورود محسوب می‌شود. کلید مهمان قابل استفادهٔ مجدد است و اخراج به‌تنهایی مانع ورود تازه نیست. پیش از استفادهٔ عمومی، احراز هویت کاربران، مقابله با سوءاستفاده، کنترل نرخ در مرز شبکه، پایش تخصیص رله و بررسی وابستگی‌ها ضروری است. انتقال رسانه در SFU رمزگشایی می‌شود. از انتشار عمومی رله یا قرار دادن کلیدها در URL خودداری کنید.
+The invite is reusable. Lock before removal. SFU media terminates at the server. Add verified identity, edge rate limits, abuse protection, relay monitoring and dependency review before widening exposure. Never log SDP, secrets, invitations or signaling bodies. See the [security model](../security/threats.md).

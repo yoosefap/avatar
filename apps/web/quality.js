@@ -134,6 +134,7 @@ export function measure(link, stats, up) {
       next.set(s.id, s)
       if (!prev || sample.moved) continue
       const received = s.packetsReceived - prev.packetsReceived
+      const lost = Math.max(0, s.packetsLost - prev.packetsLost)
       if (s.kind === 'video' && (link.paused || link.videoGap)) {
         // A paused forwarding gate skips sequence numbers intentionally.
         // Keep audio history and rebase video on its first live interval.
@@ -141,7 +142,13 @@ export function measure(link, stats, up) {
         continue
       }
       if (s.kind === 'audio') {
-        if (received >= 16) sample.freshAudio = true
+        if (received >= 16) {
+          sample.freshAudio = true
+          sample.audioJitter = s.jitter
+          if (Number.isFinite(lost)) sample.audioLoss = lost / (received + lost)
+          const discarded = s.packetsDiscarded - prev.packetsDiscarded
+          if (discarded >= 0) sample.discarded = discarded / received
+        }
         const samples = s.totalSamplesReceived - prev.totalSamplesReceived
         const concealed = s.concealedSamples - prev.concealedSamples
         if (samples >= 8000 && concealed >= 0 && concealed <= samples)
@@ -152,7 +159,6 @@ export function measure(link, stats, up) {
         )
           sample.starved = true
       }
-      const lost = Math.max(0, s.packetsLost - prev.packetsLost)
       if (received >= 0 && received + lost >= 16) {
         sample.loss = Math.max(sample.loss, lost / (lost + received))
         sample.jitter = Math.max(sample.jitter, s.jitter || 0)
@@ -170,6 +176,43 @@ export function measure(link, stats, up) {
   if (encoderLimit === 'none' || encoderLimit === 'cpu') delete sample.available
   link.previous = next
   return sample
+}
+
+// Receiver hints are local to one inbound audio stream. Video loss, a stale
+// report or a new candidate pair cannot authorize a larger playout delay.
+export function tunePlayout(link, sample) {
+  let target = link.playout ?? null
+  if (sample.moved) {
+    link.cleanPlayout = 0
+    target = null
+  } else if (sample.starved || !sample.freshAudio) {
+    link.cleanPlayout = 0
+    return
+  } else if (sample.discarded >= 0.02 || sample.audioJitter >= 0.03) {
+    link.cleanPlayout = 0
+    target = 100
+  } else if (sample.audioLoss >= 0.045 || sample.concealed >= 0.05) {
+    link.cleanPlayout = 0
+    target = Math.max(60, target ?? 0)
+  } else if (target !== null) {
+    // An effective target can itself stop discards. Wait for jitter to
+    // subside as well, so the same late stream cannot toggle the hint.
+    if (sample.audioJitter >= 0.02 || sample.audioLoss >= 0.02) {
+      link.cleanPlayout = 0
+      return
+    }
+    link.cleanPlayout = (link.cleanPlayout ?? 0) + 1
+    if (link.cleanPlayout >= 3) target = null
+  }
+  if (target === (link.playout ?? null)) return
+  const receiver = link.pc.getReceivers().find((r) => r.track?.kind === 'audio')
+  if (!receiver || !('jitterBufferTarget' in receiver)) return
+  try {
+    receiver.jitterBufferTarget = target
+    link.playout = target
+  } catch {
+    // Keep browser adaptation and the rest of the call running.
+  }
 }
 
 // The stats timer and a peer's receive_limit can arrive while setParameters
@@ -198,7 +241,7 @@ export async function applyDirectBudget(link, manual, display) {
 export async function applySender(link, level, display) {
   const audio = link.senders.audio
   // Preserve the negotiated audio transport. Cap Opus before reducing video.
-  const cap = [48000, 40000, 32000, 24000][level]
+  const cap = [48000, 40000, 24000, 16000][level]
   if (audio?.track && link.audioCap !== cap) {
     try {
       const params = audio.getParameters()

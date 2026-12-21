@@ -11,7 +11,7 @@ avatar-transport | WebRTC peer setup, SDP and UDP | network
 avatar-sfu | RTP forwarding, PLI and subscriber video gating | core, transport
 avatar-signaling | Peer ownership, room registry and WebSocket lifecycle | core, network, room, transport, sfu
 apps/server (avatar-server) | HTTP, TLS, creation and metrics | core, network, signaling
-apps/web | Native browser client and independent quality controller | embedded by server
+apps/web | Vue views, browser WebRTC and independent quality controller | built by Vite and embedded by server
 
 Automatic rooms start with one browser-to-browser connection per pair. See [migration rules](../adr/0006-hybrid-p2p-sfu.md). The following transport details describe the SFU.
 
@@ -33,6 +33,12 @@ flowchart LR
 
 The inverse path is independent. A send-only browser PC reserves an audio and a video slot. Each subscription uses a new receive-only PC targeting a server-generated participant ID in the same room. Screen replaces camera via replaceTrack. Manual and automatic video suspension leave audio bound. Classroom listeners receive permitted sources only. Mixing and recording are local to the consenting host's browser.
 
-Each WebSocket owns its PCs. Control changes serialize under the room directory mutex. No packet path takes that lock. The atomic publication gate is checked on each packet. Readers clear publisher header extensions and CSRCs. TrackLocalStaticRTP rebinds payload type and SSRC, preserving the sequence and timestamp for each unchanged source. Library interceptors handle reports and negotiated NACK. New video receivers and downstream PLI request an upstream keyframe with 300 ms suppression. Codec adaptation, sender restarts and long gaps need impairment tests.
+Each resumable session owns its peer connections. A replacement WebSocket can take over the same session during the [recovery window](../adr/0018-network-handover.md). Control changes serialize under the room directory mutex. No packet path takes that lock. The atomic publication gate is checked on each packet. Readers clear publisher header extensions and CSRCs. TrackLocalStaticRTP rebinds payload type and SSRC, preserving the sequence and timestamp for each unchanged source. Library interceptors handle reports and negotiated NACK. New video receivers and downstream PLI request an upstream keyframe with 300 ms suppression.
+
+## Browser modules
+
+The Vue lobby and meeting views use `app.js` for the session lifecycle. `direct.js` handles direct negotiation, `continuity.js` detects stalled media and `frames.js` waits for presentation. `subscriptions.js` selects remote video. `quality.js` handles direction-specific budgets and [audio playout hints](../adr/0025-audio-playout.md). `field.js` stores optional local measurements. `recorder.js` mixes selected media locally after consent. Build these assets before Rust compilation.
+
+## Resource boundaries
 
 A Tokio task reads each incoming track and each outgoing RTCP stream. A slow binding can affect others in the same static track. Bounded control queues can drop events under load. A dropped state may require reconnect. Peer count grows quadratically with full subscriptions. [Room admission](../adr/0024-selective-subscriptions.md) limits each room to 64 SFU peers. Versioned REST and signaling are isolated from the Rust packet functions. Ephemeral membership and chat require no storage. A restart invalidates all links.
