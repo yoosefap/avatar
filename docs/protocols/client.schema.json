@@ -154,7 +154,7 @@
       "type": "object",
       "properties": {
         "op": {
-          "enum": ["share", "record", "consent"]
+          "enum": ["share", "record", "consent", "camera"]
         },
         "on": {
           "type": "boolean"

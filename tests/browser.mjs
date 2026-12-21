@@ -109,7 +109,10 @@ async function handover(p, drop = true) {
     )
     window.resumed = null
     if (disconnect) signal.close()
-    else window.dispatchEvent(new Event('online'))
+    else {
+      window.dispatchEvent(new Event('online'))
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
   }, drop)
   await p.waitForFunction(
     (disconnect) =>

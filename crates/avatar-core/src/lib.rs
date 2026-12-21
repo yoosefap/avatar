@@ -82,6 +82,9 @@ pub enum Action {
     Share {
         on: bool,
     },
+    Camera {
+        on: bool,
+    },
     Permit {
         target: String,
         on: bool,

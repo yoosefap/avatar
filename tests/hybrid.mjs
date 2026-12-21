@@ -79,6 +79,20 @@ try {
       await wait(2600)
       await handover(a, false)
       await direct([a, g])
+      // The socket looks open after a move but its probe does not arrive.
+      await a.evaluate(() => {
+        const original = signal.send.bind(signal)
+        signal.send = (data) => {
+          if (JSON.parse(data).op !== 'probe') original(data)
+        }
+        window.resumed = null
+        window.dispatchEvent(new Event('online'))
+      })
+      await a.waitForFunction(
+        () => resumed === beforeId && peers[0] === beforeLinks[0],
+      )
+      await direct([a, g])
+      assert.match(await metrics(), /rtc_session_resumes_total 2\b/)
       assert.equal(await ingress(), before)
       console.log('P2P session resume and ICE handover OK')
       await a.selectOption('#budget', '3')

@@ -7,7 +7,7 @@ import {
   Camera,
   UserRound,
 } from '@lucide/vue'
-import { t } from './ui.js'
+import { t, ui } from './ui.js'
 import Landscape from './Landscape.vue'
 const name = ref(sessionStorage.displayName || '')
 const invited = !!location.hash.slice(1)
@@ -66,7 +66,12 @@ const invited = !!location.hash.slice(1)
           <label for="key" data-en="Room creation key">کلید ساخت اتاق</label
           ><input id="key" type="password" dir="ltr" autocomplete="off" />
         </div>
-        <button class="primary" id="enter"></button>
+        <button
+          class="primary"
+          id="enter"
+          :aria-busy="ui.joining"
+          :disabled="ui.joining || ui.preparing"
+        ></button>
       </form>
     </section>
     <section>
@@ -80,8 +85,12 @@ const invited = !!location.hash.slice(1)
           ><Camera />{{ t('پیش‌نمایش شما', 'Your preview') }}</small
         >
         <video id="preview" muted autoplay playsinline hidden></video>
-        <button id="check" data-en="Check camera and mic">
-          بررسی دوربین و میکروفون
+        <button id="check" :disabled="ui.preparing" :aria-busy="ui.preparing">
+          {{
+            ui.preparing
+              ? t('در حال بررسی دسترسی…', 'Checking access…')
+              : t('بررسی دوربین و میکروفون', 'Check camera and mic')
+          }}
         </button>
       </div>
       <div class="devices">

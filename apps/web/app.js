@@ -1,3 +1,5 @@
+import { frameGate } from './frames.js'
+import { continuity, stalled } from './continuity.js'
 import { ui, t, english } from './ui.js'
 import { captureMeeting } from './recorder.js'
 import { directLink } from './direct.js'
@@ -5,8 +7,6 @@ import { fieldLog } from './field.js'
 let direct, transitionTimer, readyEpoch
 let resumeToken,
   reconnectTimer,
-  probeTimer,
-  changeTimer,
   lastSignal = 0
 import { measure, applySender, nextLevel } from './quality.js'
 const $ = (id) => document.getElementById(id)
@@ -26,7 +26,8 @@ export function startSession() {
     field.start($('network').value)
     $('beginTest').disabled = $('network').disabled = true
     $('progress').textContent = t('در حال نمونه‌گیری…', 'Sampling…')
-    $('diagnose').textContent = t('گزارش آزمون ●', 'Test report ●')
+    $('diagnose').classList.add('sampling')
+    $('diagnose').title = t('گزارش آزمون', 'Test report')
     $('field').close()
   }
   $('saveTest').onclick = () => {
@@ -172,6 +173,8 @@ export function startSession() {
       note(t('ضبط در این مرورگر در دسترس نیست', 'Recording unavailable'))
     }
   }
+  let lastCamera, sharedStream
+  const preview = frameGate($('preview').parentElement, $('preview'))
   function controls() {
     Object.assign(ui, {
       audio: !!track('audio')?.enabled,
@@ -181,14 +184,22 @@ export function startSession() {
       hand: !!mine()?.hand,
     })
     $('bar').hidden = !uid && !local.getTracks().length
-    const v = $('preview')
-    v.srcObject = local
-    v.hidden = !track('video')?.enabled
-    const tile = tiles.get(uid)
-    if (tile) {
-      tile.video.srcObject = display ? new MediaStream([display]) : local
-      tile.video.hidden = !display && !track('video')?.enabled
+    if (!mine()?.allowed) lastCamera = undefined
+    else if (ui.online && lastCamera !== ui.video) {
+      lastCamera = ui.video
+      send({ op: 'camera', on: ui.video })
     }
+    preview.show(uid ? null : local, !uid && ui.video)
+    if (!display) sharedStream = null
+    else if (sharedStream?.getVideoTracks()[0] !== display)
+      sharedStream = new MediaStream([display])
+    tiles
+      .get(uid)
+      ?.frames.show(
+        sharedStream || local,
+        !!display || ui.video,
+        t('دوربین خاموش است', 'Camera off'),
+      )
   }
   async function updateDevices() {
     const devices = await navigator.mediaDevices.enumerateDevices()
@@ -237,13 +248,21 @@ export function startSession() {
       issue()
       return
     }
+    ui.preparing = true
     const results = await Promise.allSettled(
       kinds.filter((k) => !track(k)).map((k) => capture(k)),
     )
+    ui.preparing = false
     if (results.some((r) => r.status === 'rejected')) issue()
     $('check').hidden = !!track('video')
   }
-  $('check').onclick = prepare
+  let preparation
+  const prepareOnce = () =>
+    (preparation ??= prepare().finally(() => {
+      preparation = null
+      ui.preparing = false
+    }))
+  $('check').onclick = prepareOnce
   for (const k of kinds)
     $(k).onclick = async () => {
       const tr = track(k)
@@ -261,6 +280,7 @@ export function startSession() {
   }
   $('share').onclick = async () => {
     if (display) return stopShare()
+    ui.picking = true
     try {
       display = (
         await navigator.mediaDevices.getDisplayMedia({ video: true })
@@ -277,6 +297,8 @@ export function startSession() {
     } catch {
       await stopShare()
       issue()
+    } finally {
+      ui.picking = false
     }
   }
   function tileFor(id) {
@@ -301,7 +323,7 @@ export function startSession() {
     box.onkeydown = (e) => {
       if (e.key === 'Enter') box.click()
     }
-    const tile = { box, label, video, letter }
+    const tile = { box, label, video, letter, frames: frameGate(box, video) }
     tiles.set(id, tile)
     return tile
   }
@@ -320,12 +342,24 @@ export function startSession() {
       ),
     )
   }
+  function showRemote(id, stream) {
+    const tile = tiles.get(id),
+      m = state?.members[id]
+    if (!tile || !m) return
+    const audio = audioOnly.has(id) || links.get(id)?.paused
+    const visible = !!m.allowed && !audio && (m.sharing || m.camera !== false)
+    tile.frames.show(
+      stream,
+      visible,
+      audio ? t('فقط صدا', 'Audio only') : t('دوربین خاموش است', 'Camera off'),
+    )
+  }
   function attach(target, stream) {
     if (!state?.members[target] || !stream.getTracks().length) return
     const video = tileFor(target).video
-    if (video.srcObject !== stream) video.srcObject = stream
-    else if (!video.paused) return
-    video.hidden = audioOnly.has(target) || !state.members[target].allowed
+    const playing = video.srcObject === stream && !video.paused
+    showRemote(target, stream)
+    if (playing) return
     video.play().catch((e) => {
       if (e.name === 'NotAllowedError') {
         // Mobile autoplay policy can block the whole element when it contains audio.
@@ -342,6 +376,7 @@ export function startSession() {
   function directFailed(link) {
     if (direct !== link || state?.route !== 'p2p') return
     if (ws?.readyState !== WebSocket.OPEN) return
+    tiles.get(link.target)?.frames.stalled()
     if (state.mode === 'auto') send({ op: 'fallback', target: link.target })
     else if (link.quota)
       note(t('سهمیهٔ رله پر است (۴۸۶)', 'TURN allocation quota reached (486)'))
@@ -415,6 +450,7 @@ export function startSession() {
           source,
           send,
           deliver: (stream) => attach(target, stream),
+          interrupted: () => tiles.get(target)?.frames.stalled(),
           connected: () => {
             retry = 0
             note(t('متصل', 'Connected'))
@@ -488,6 +524,7 @@ export function startSession() {
         !link.restarting &&
         ['disconnected', 'failed'].includes(pc.connectionState)
       ) {
+        tiles.get(target)?.frames.stalled()
         if (!link.timer)
           link.timer = setTimeout(
             () => recover(target, link),
@@ -534,6 +571,7 @@ export function startSession() {
     for (const [id, tile] of tiles)
       if (!state.members[id]) {
         drop(id)
+        tile.frames.dispose()
         tile.box.remove()
         tiles.delete(id)
         audioOnly.delete(id)
@@ -548,7 +586,9 @@ export function startSession() {
         (m.host ? t(' · میزبان', ' · Host') : '')
       tile.letter.textContent = Array.from(m.name)[0]
       tile.label.textContent = label
-      row.append(el('span', label))
+      const badge = el('i', Array.from(m.name)[0])
+      badge.setAttribute('aria-hidden', 'true')
+      row.append(badge, el('span', label))
       const action = (title, fn) => {
         const b = el('button', title)
         b.onclick = fn
@@ -557,8 +597,7 @@ export function startSession() {
       if (id !== uid) {
         if (state.route === 'sfu' && links.has(id))
           attach(id, links.get(id).stream)
-        tile.video.hidden =
-          !m.allowed || audioOnly.has(id) || !!links.get(id)?.paused
+        showRemote(id, tile.video.srcObject)
         if (state.route === 'sfu')
           action(
             audioOnly.has(id)
@@ -599,8 +638,7 @@ export function startSession() {
   async function receive(m) {
     switch (m.op) {
       case 'alive':
-        clearTimeout(probeTimer)
-        probeTimer = null
+        path.alive()
         break
       case 'reice':
         if (state?.route === 'p2p' && direct?.target === m.from)
@@ -629,6 +667,7 @@ export function startSession() {
         if (m.op === 'resumed') {
           if (m.id !== uid) return finish(errors.denied)
           retry = 0
+          lastCamera = undefined
           ui.online = true
           if (mine()?.recording && !recorder) send({ op: 'record', on: false })
           field.resumed()
@@ -640,6 +679,7 @@ export function startSession() {
         resumeToken = m.resume
         ice = m.ice || {}
         uid = m.id
+        ui.joining = false
         ui.since = Date.now()
         ui.online = true
         $('lobby').hidden = true
@@ -679,11 +719,7 @@ export function startSession() {
           l.previous = undefined
         }
         const tile = tiles.get(m.target)
-        if (tile)
-          tile.video.hidden =
-            !m.on ||
-            audioOnly.has(m.target) ||
-            !state?.members[m.target]?.allowed
+        if (tile) showRemote(m.target, tile.video.srcObject)
         break
       }
       case 'answer': {
@@ -739,6 +775,7 @@ export function startSession() {
     closeDirect()
     audioOnly.clear()
     for (const key of links.keys()) drop(key)
+    for (const tile of tiles.values()) tile.frames.dispose()
     tiles.clear()
     $('grid').replaceChildren()
     state = null
@@ -747,11 +784,11 @@ export function startSession() {
   }
   function finish(msg) {
     clearTimeout(reconnectTimer)
-    clearTimeout(changeTimer)
-    clearTimeout(probeTimer)
+    path.reset()
     resumeToken = null
     if ($('field').open) $('field').close()
     field.stop()
+    preview.dispose()
     stopped = true
     ws?.close()
     display?.stop()
@@ -760,6 +797,7 @@ export function startSession() {
     $('call').hidden = true
     $('bar').hidden = true
     $('lobby').hidden = false
+    ui.joining = false
     $('enter').disabled = false
     $('lang').hidden = false
     $('enter').textContent = t('بازگشت به خانه', 'Back to home')
@@ -787,22 +825,23 @@ export function startSession() {
       }
     }
   }
-  function checkPath(changed) {
-    if (stopped || !uid || !resumeToken) return
-    clearTimeout(changeTimer)
-    changeTimer = setTimeout(() => {
-      if (stopped || !uid) return
-      if (ws.readyState === WebSocket.CLOSED) return join()
-      if (ws.readyState !== WebSocket.OPEN) return
-      if (!probeTimer) {
-        send({ op: 'probe' })
-        probeTimer = setTimeout(() => join(), 3500)
-      }
-      if (changed) repairPaths()
-    }, 750)
-  }
+  const path = continuity({
+    socket: () => ws,
+    active: () => !stopped && !!uid && !!resumeToken,
+    rejoin: join,
+    restart: () => repairPaths(),
+  })
+  const checkPath = path.hint
+  let offline = false
+  window.addEventListener('offline', () => {
+    offline = true
+    if (uid) note(t('در انتظار شبکه…', 'Waiting for network…'))
+  })
   let networkType = navigator.connection?.type
-  window.addEventListener('online', () => checkPath(true))
+  window.addEventListener('online', () => {
+    offline = false
+    checkPath(true)
+  })
   navigator.connection?.addEventListener('change', () => {
     const type = navigator.connection.type
     checkPath(!!type && type !== networkType)
@@ -810,7 +849,7 @@ export function startSession() {
   })
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
-      checkPath(false)
+      checkPath(offline && navigator.onLine)
       for (const { video } of tiles.values())
         if (video.srcObject && video.paused)
           video.play().catch(() => {
@@ -824,11 +863,11 @@ export function startSession() {
   function join() {
     if (stopped) return
     clearTimeout(reconnectTimer)
-    clearTimeout(probeTimer)
-    probeTimer = null
+    path.reset()
     ui.online = false
     stopRecording()
     const previous = ws
+    if (previous) previous.onclose = null
     note(t('در حال اتصال…', 'Connecting…'))
     const sock = (ws = new WebSocket(
       (location.protocol === 'https:' ? 'wss://' : 'ws://') +
@@ -872,8 +911,7 @@ export function startSession() {
       ui.online = false
       stopRecording()
       sock.onclose = null
-      clearTimeout(probeTimer)
-      probeTimer = null
+      path.reset()
       if (!resumeToken) {
         reset()
         display?.stop()
@@ -898,12 +936,15 @@ export function startSession() {
     }
     if (!$('name').value.trim()) return
     $('enter').disabled = true
+    ui.joining = true
+    note(t('در حال آماده‌سازی جلسه…', 'Preparing meeting…'))
     sessionStorage.displayName = $('name').value.trim()
     try {
       if (!room) {
         const headers = { 'Content-Type': 'application/json' }
         if ($('key').value) headers.Authorization = 'Bearer ' + $('key').value
         const res = await fetch('/api/v1/rooms', {
+          signal: AbortSignal.timeout(15000),
           method: 'POST',
           headers,
           body: JSON.stringify({
@@ -915,6 +956,7 @@ export function startSession() {
         if (res.status === 401) {
           $('auth').hidden = false
           note(t('کلید ساخت اتاق را بررسی کنید', 'Check room creation key'))
+          ui.joining = false
           $('enter').disabled = false
           return
         }
@@ -925,6 +967,7 @@ export function startSession() {
               'Direct calls disabled on this server',
             ),
           )
+          ui.joining = false
           $('enter').disabled = false
           return
         }
@@ -933,10 +976,11 @@ export function startSession() {
         sessionStorage.setItem('host-' + room, owner)
         history.replaceState(null, '', '#' + room)
       }
-      if (!local.getTracks().length) await prepare()
+      if (preparation || !local.getTracks().length) await prepareOnce()
       join()
     } catch {
       note(t('ساخت اتاق ناموفق بود', 'Room creation failed'))
+      ui.joining = false
       $('enter').disabled = false
     }
   }
@@ -1015,6 +1059,14 @@ export function startSession() {
         stats = await current.pc.getStats()
       if (current !== direct) return
       reports.push([current.pc, stats])
+      if (
+        ui.online &&
+        state?.route === 'p2p' &&
+        stalled(current, stats, performance.now())
+      ) {
+        tiles.get(current.target)?.frames.stalled()
+        checkPath(true)
+      }
       const down = measure(current, stats, false)
       const up = measure({ applied: current.applied }, stats, true)
       rtt = up.rtt
@@ -1055,6 +1107,17 @@ export function startSession() {
       const stats = await link.pc.getStats()
       if (links.get(id) !== link) continue
       reports.push([link.pc, stats])
+      if (
+        !up &&
+        !link.paused &&
+        ui.online &&
+        state?.route === 'sfu' &&
+        state.members[id]?.allowed &&
+        stalled(link, stats, performance.now())
+      ) {
+        tiles.get(id)?.frames.stalled()
+        checkPath(true)
+      }
       const sample = measure(link, stats, up)
       relay ||= sample.relay
       rtt = Math.max(rtt, sample.rtt)
@@ -1098,17 +1161,18 @@ export function startSession() {
       ['Normal', 'Reduced', 'Low data', 'Audio first'],
     )[worst]
     $('quality').dataset.level = String(worst)
-    $('quality').textContent =
-      direct || links.size
-        ? label +
-          ' · ' +
-          (relay ? 'TURN · ' : '') +
-          Math.round(rtt * 1000) +
-          ' ms · ' +
-          (loss * 100).toFixed(1) +
-          '% ' +
-          t('افت', 'loss')
-        : ''
+    const delay = Math.round(rtt * 1000)
+    const percent = (loss * 100).toFixed(1)
+    $('quality').textContent = reports.length
+      ? [
+          label,
+          relay ? 'TURN' : '',
+          t(delay + ' میلی‌ثانیه', delay + ' ms'),
+          t('افت ' + percent + '٪', percent + '% loss'),
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : ''
   }
   async function schedule() {
     try {

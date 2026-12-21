@@ -18,6 +18,7 @@ pub struct Member<F> {
     pub recording: bool,
     pub consent: bool,
     pub sharing: bool,
+    pub camera: Option<bool>,
     #[serde(skip)]
     pub feed: Arc<F>,
     #[serde(skip)]
@@ -91,6 +92,7 @@ impl<F: Publication> Room<F> {
                 recording: false,
                 consent: false,
                 sharing: false,
+                camera: None,
                 feed: F::new(allowed),
                 tx,
             },
@@ -192,6 +194,7 @@ impl<F: Publication> Room<F> {
             Action::Consent { on: true } if requested => me.consent = true,
             Action::Consent { on: false } if requested => self.clear_recording(),
             Action::Share { on } if me.allowed => me.sharing = on,
+            Action::Camera { on } if me.allowed => me.camera = Some(on),
             Action::Lock { on } if me.host => self.locked = on,
             Action::Permit { target, on } if me.host && self.route.is_sfu() => {
                 let m = self
@@ -203,6 +206,7 @@ impl<F: Publication> Room<F> {
                 m.feed.permit(on);
                 if !on {
                     m.sharing = false;
+                    m.camera = None;
                 }
             }
             Action::Kick { target } if me.host => {
@@ -249,6 +253,9 @@ mod tests {
         r.join("h", "t", &owner, tx.clone()).unwrap();
         r.join("g", "s", "", tx.clone()).unwrap();
         assert!(!r.members["g"].feed.0.load(Relaxed));
+        assert!(r.apply("g", Action::Camera { on: true }).is_err());
+        r.apply("h", Action::Camera { on: false }).unwrap();
+        assert_eq!(r.members["h"].camera, Some(false));
         assert!(r.apply("g", Action::Record { on: true }).is_err());
         r.apply("h", Action::Record { on: true }).unwrap();
         assert!(r.members["h"].recording);

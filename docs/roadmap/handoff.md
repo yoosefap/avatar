@@ -1,19 +1,19 @@
-# Avatar 0.6.0 · Device trial, dedicated relay and browser client
+# Avatar 0.7.0 · Coturn UDP, handover recovery and first-frame UI
 
-[Previous report](phase6.md) · [Client decision](../adr/0019-web-and-recording.md) · [Coturn decision](../adr/0020-private-coturn.md)
+[Previous report](phase7.md) · [Decision](../adr/0021-local-turn-udp.md)
 
-## Two physical devices
+## Local relay
 
-During development the computer joined through loopback and the phone used temporary HTTPS signaling. The room used direct P2P and public STUN. The operator reported working audio and video on Wi-Fi, mobile data and Wi-Fi again. A sampled member count went from two to one and back to two. The server resume counter remained zero. No paired traces were provided. This verifies reported usability in all three stages, without establishing an uninterrupted session, outage duration or the cause of the earlier missing video on the public TURN trial. The temporary server and tunnel were stopped.
+Reproduced zero allocations visible to the first browser after 10.5 seconds using the Docker listener directly on loopback. A same-machine private IPv4 forwarder delivered bidirectional media. An early optimization that immediately used the first candidate for all single-relay configurations failed a TCP selected-pair assertion. Retain the full gathering window for TCP. Only a single explicit UDP TURN URL in relay-only mode uses a 250 ms settling window.
 
-## Dedicated relay and impairment
+In one Windows release trial, both Chrome contexts selected UDP relay pairs. The test removed the UDP mappings and closed signaling. The same peer resumed with new ICE credentials. Received audio packets advanced from 39/38 to 93/93 and decoded frames from 15/15 to 62/29. Verification took 1.51 seconds from the start of sampling and 2.36 seconds from mapping removal. A separate TCP run verified media after signaling resume in 2.17 seconds. These include the sampling intervals and are neither playback gap measurements nor service guarantees.
 
-A local Docker instance of Coturn 4.19.2 accepted Avatar REST credentials. In a release trial with two Chrome contexts, both selected relay pairs over TCP. Received audio packets advanced from 63 to 180 and decoded frames from 24 to 71 at each endpoint across a forced WebSocket interruption and fresh ICE generation. A separate attempt publishing the container via UDP failed to establish two-way media. The local launcher is TCP-only.
+## Other checks
 
-In a separate UDP impairment fixture, 318 downstream datagrams were dropped, Normal returned after 25.2 seconds and advancing media was observed 506 ms after lifting a 2.5 second interruption. The report comparison found 25 aligned windows with 16 containing bidirectional audio and video. All selected paths were relayed. This fixture uses the Rust test relay, distinct from Coturn.
+Windows builds, formatting, Clippy, Rust tests, documentation, TLS, JS tests, Chrome and Edge call suites, Chrome hybrid and local UDP impairment tests ran locally. In the impairment fixture 323 downstream datagrams were dropped, Normal returned after 25.17 seconds and bidirectional media advanced in the first sample 505 ms after lifting a 2.5 second interruption. The hybrid check suppressed a probe response on an apparently open connection and verified the retained peer and identity in a locked room.
 
-## Client and next gate
+Held the first remote video presentation callback while receiving RTP. The tile stayed concealed until presentation. Camera off and on changed the placeholder and restored video. Checked the Persian UI at 375 and 1280 pixels. The mobile toolbar now fits below both video tiles at 375 × 720.
 
-Build with Node 24, npm ci --ignore-scripts and npm run build before Cargo. Windows checks included formatting, Clippy, workspace tests, documentation, TLS, quality and field tests, direct and hybrid routes, classroom permission changes, screen sharing and the two relay checks. The recording test waited for participant consent, withdrew it, downloaded the local result and found VP8 and Opus tracks. It does not measure subjective recording quality.
+## Next gate
 
-There is no public relay host available. Repeat the strict trial with routable Coturn, matching advertised relay addresses and a restricted port range. Collect paired field reports during both physical transitions. Check selected pairs, audio and decoded frames, elapsed gaps and member continuity independently. Investigate Docker UDP forwarding separately.
+No new physical or Internet relay run is claimed. With access to a routable relay, repeat Wi-Fi to mobile to Wi-Fi while capturing paired field reports. Verify actual route, media gap, identifier continuity and sustained recovery. Prior physical observations are in the previous report. The local Docker launcher deliberately permits only same-host clients.

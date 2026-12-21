@@ -8,6 +8,7 @@ export function directLink({
   send,
   failed,
   connected,
+  interrupted,
 }) {
   const pc = new RTCPeerConnection({ ...ice, bundlePolicy: 'max-bundle' })
   const link = { pc, target, stream: new MediaStream(), senders: {} }
@@ -16,6 +17,12 @@ export function directLink({
     disconnectTimer,
     lastRestart = -Infinity
   const relay = ice.iceTransportPolicy === 'relay'
+  const urls = (ice.iceServers || [])
+    .flatMap((server) => server.urls)
+    .filter((url) => /^turns?:/i.test(url))
+  const singleUdp =
+    relay && urls.length === 1 && /[?]transport=udp$/i.test(urls[0])
+  let endGathering
   const timeout = relay ? 24000 : 15000
   let deadline = setTimeout(failed, timeout)
   pc.onicecandidateerror = ({ errorCode }) => {
@@ -23,6 +30,7 @@ export function directLink({
   }
   link.close = () => {
     closed = true
+    endGathering?.()
     clearTimeout(disconnectTimer)
     clearTimeout(deadline)
     pc.close()
@@ -35,6 +43,7 @@ export function directLink({
       clearTimeout(deadline)
       connected()
     }
+    if (['failed', 'disconnected'].includes(pc.connectionState)) interrupted()
     if (pc.connectionState === 'failed' && !recovering) link.restart()
     if (pc.connectionState === 'disconnected') {
       clearTimeout(disconnectTimer)
@@ -63,20 +72,40 @@ export function directLink({
         : await pc.createOffer({ iceRestart: restart }),
     )
     // On restart the old generation may still report "complete" for one task.
-    const gathered = () =>
-      pc.iceGatheringState === 'complete' &&
-      pc.localDescription?.sdp.includes('a=candidate:')
+    // Let adjacent UDP candidates arrive together without waiting for
+    // unreachable adapters. TCP and multi-URL setups need the full set.
+    const gathered = () => {
+      const description = pc.localDescription?.sdp
+      return (
+        description?.includes('a=candidate:') &&
+        pc.iceGatheringState === 'complete'
+      )
+    }
     if (!gathered()) {
       await new Promise((resolve) => {
         const timer = setTimeout(done, relay ? 9000 : 5000)
+        let settle
         function done() {
           clearTimeout(timer)
-          pc.onicegatheringstatechange = null
+          clearTimeout(settle)
+          pc.removeEventListener('icegatheringstatechange', check)
+          pc.removeEventListener('icecandidate', check)
+          if (endGathering === done) endGathering = null
           resolve()
         }
-        pc.onicegatheringstatechange = () => {
-          if (gathered()) done()
+        function check() {
+          if (gathered()) return done()
+          if (
+            singleUdp &&
+            !settle &&
+            /^a=candidate:.* typ relay\b/m.test(pc.localDescription?.sdp)
+          )
+            settle = setTimeout(done, 250)
         }
+        endGathering = done
+        pc.addEventListener('icegatheringstatechange', check)
+        pc.addEventListener('icecandidate', check)
+        check()
       })
     }
     if (closed) return

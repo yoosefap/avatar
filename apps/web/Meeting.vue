@@ -16,9 +16,15 @@ import {
   Users,
   MessageCircle,
   Maximize,
+  Link2,
+  RefreshCw,
+  Activity,
+  Settings2,
+  Send,
 } from '@lucide/vue'
 import { ui, t } from './ui.js'
-const panel = ref(true)
+const panel = ref(!matchMedia('(max-width:760px)').matches)
+const tools = ref(false)
 const expanded = ref(false)
 const emit = defineEmits(['record', 'consent'])
 function fullscreen() {
@@ -56,7 +62,29 @@ const canExpand = !!document.fullscreenEnabled
         }}
       </button>
     </div>
-    <div class="row top">
+    <div
+      v-if="ui.since && !ui.online"
+      role="status"
+      class="recoverBanner"
+      aria-busy="true"
+    >
+      {{ t('در حال اتصال مجدد به اتاق…', 'Reconnecting to the room…') }}
+    </div>
+    <div class="row top" :class="{ tools }">
+      <div class="roomInfo">
+        <div class="row">
+          <b id="roomTitle"></b><output id="route" aria-live="polite"></output>
+        </div>
+        <span id="quality" dir="auto"></span>
+      </div>
+      <button
+        id="networkTools"
+        :aria-expanded="tools"
+        @click="tools = !tools"
+        :aria-label="t('تنظیمات تماس', 'Call settings')"
+      >
+        <Settings2 />
+      </button>
       <button
         id="panel"
         :aria-pressed="panel"
@@ -72,18 +100,32 @@ const canExpand = !!document.fullscreenEnabled
       >
         <Maximize />
       </button>
-      <b id="roomTitle"></b><output id="route" aria-live="polite"></output
-      ><span id="quality" dir="ltr"></span
-      ><select id="budget" aria-label="مصرف اینترنت / Network preference">
-        <option value="0" data-en="Automatic">کیفیت خودکار</option>
-        <option value="2" data-en="Save data">مصرف کم</option>
-        <option value="3" data-en="Prioritize audio">
-          اولویت با صدا
-        </option></select
-      ><button id="retryMedia" data-en="Reconnect media">بازیابی رسانه</button
-      ><button id="diagnose" data-en="Test call">آزمون تماس</button
-      ><button id="invite" data-en="Copy invite link">کپی لینک دعوت</button
-      ><button id="lock" hidden></button
+      <div class="toolGroup">
+        <select id="budget" aria-label="مصرف اینترنت / Network preference">
+          <option value="0" data-en="Automatic">کیفیت خودکار</option>
+          <option value="2" data-en="Save data">مصرف کم</option>
+          <option value="3" data-en="Prioritize audio">
+            اولویت با صدا
+          </option></select
+        ><button
+          id="retryMedia"
+          :title="t('بازیابی رسانه', 'Reconnect media')"
+          :aria-label="t('بازیابی رسانه', 'Reconnect media')"
+        >
+          <RefreshCw />
+        </button>
+        <button
+          id="diagnose"
+          :title="t('آزمون تماس', 'Test call')"
+          :aria-label="t('آزمون تماس', 'Test call')"
+        >
+          <Activity />
+        </button>
+      </div>
+      <button id="invite" class="primary">
+        <Link2 />{{ t('دعوت', 'Invite') }}
+      </button>
+      <button id="lock" hidden></button
       ><button id="end" hidden data-en="End for all">پایان برای همه</button>
     </div>
     <dialog id="field">
@@ -123,6 +165,11 @@ const canExpand = !!document.fullscreenEnabled
         <div id="members"></div>
         <h3><MessageCircle /> {{ t('گفت‌وگو', 'Chat') }}</h3>
         <div id="messages" role="log"></div>
+        <div class="emptyChat">
+          <MessageCircle :size="30" />{{
+            t('اولین پیام را بفرستید', 'Start the conversation')
+          }}
+        </div>
         <form id="chat" class="row">
           <input
             id="text"
@@ -131,7 +178,9 @@ const canExpand = !!document.fullscreenEnabled
             maxlength="500"
             dir="auto"
             aria-label="پیام / Message"
-          /><button class="primary" data-en="Send">ارسال</button>
+          /><button class="primary" :aria-label="t('ارسال', 'Send')">
+            <Send />
+          </button>
         </form>
       </aside>
     </div>
@@ -163,7 +212,8 @@ const canExpand = !!document.fullscreenEnabled
       id="share"
       v-show="ui.since && canShare"
       :aria-pressed="ui.sharing"
-      :disabled="!ui.canPublish"
+      :disabled="!ui.canPublish || ui.picking"
+      :aria-busy="ui.picking"
     >
       <ScreenShareOff v-if="ui.sharing" /><ScreenShare v-else />{{
         ui.sharing
@@ -184,6 +234,7 @@ const canExpand = !!document.fullscreenEnabled
       id="record"
       :class="{ live: ui.recording }"
       @click="emit('record')"
+      :aria-busy="ui.busy"
       :disabled="ui.busy || !ui.online"
     >
       <Square v-if="ui.recording" /><CircleDot v-else />{{

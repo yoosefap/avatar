@@ -19,7 +19,7 @@ jobs:
       - run: cargo build --locked
       - run: ./tests/tls.ps1
       - run: cargo build --release --locked
-      - run: node --test tests/quality.mjs tests/field.mjs
+      - run: node --test tests/quality.mjs tests/field.mjs tests/continuity.mjs tests/local-udp.mjs
       - run: cargo build --locked --example compare
       - run: cargo build --locked --example relay
         id: fixture

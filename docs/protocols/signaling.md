@@ -43,3 +43,7 @@ A probe frame receives alive. The browser probes after hints of a network change
 ### Recording consent
 
 The host sends record(on=true) to open one request. members[id].recording identifies the requester. The requester consents implicitly. Others send consent(on=true). A pending request becomes eligible only when every member has consent=true. Any consent(on=false), a requester stop via record(on=false), admission or removal clears the request and all consents. An automatic client timeout cancels an unanswered request after 60 seconds. The stock client stops recording on loss of signaling. No recording bytes flow over signaling.
+
+### Camera availability
+
+A permitted publisher sends camera(on) when the local video track is enabled or disabled. The room broadcasts members[id].camera as a boolean or null for unknown. Sharing takes priority over this display hint. The flag never grants permission to publish. Receiving a frame remains the condition for revealing the video. The browser coalesces network hints and probes signaling before negotiating a new generation. With relay-only policy and a single explicit UDP TURN URL, a bundled peer can send its description 250 ms after the first relay candidate is available. TCP and multiple TURN URLs keep the full gathering window.

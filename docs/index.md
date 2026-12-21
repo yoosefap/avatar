@@ -12,3 +12,5 @@
 [Network changes and external TURN](testing/handover.md) · [Session recovery](adr/0018-network-handover.md)
 
 [Vue and recording](adr/0019-web-and-recording.md) · [Local Coturn](adr/0020-private-coturn.md) · [Web licenses](web-licenses.txt)
+
+[Local TURN UDP and media continuity](adr/0021-local-turn-udp.md)

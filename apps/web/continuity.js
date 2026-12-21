@@ -1,0 +1,66 @@
+// Coalesce network and visibility hints without losing a real interface change.
+// Negotiate only after a response on this socket, or after session resumption.
+export function continuity({ socket, active, rejoin, restart }) {
+  let timer,
+    deadline,
+    changed = false,
+    inflight
+  function reset() {
+    clearTimeout(timer)
+    clearTimeout(deadline)
+    timer = deadline = inflight = null
+    changed = false
+  }
+  function hint(moved) {
+    if (!active()) return
+    changed ||= moved
+    if (timer || inflight) return
+    timer = setTimeout(() => {
+      timer = null
+      const ws = socket()
+      if (!active()) return reset()
+      if (
+        ws.readyState === WebSocket.CLOSED ||
+        ws.readyState === WebSocket.CLOSING
+      ) {
+        reset()
+        rejoin()
+        return
+      }
+      if (ws.readyState !== WebSocket.OPEN) return reset()
+      inflight = ws
+      deadline = setTimeout(() => {
+        const current = socket() === ws && active()
+        reset()
+        if (current) rejoin()
+      }, 3000)
+      ws.send(JSON.stringify({ op: 'probe' }))
+    }, 400)
+  }
+  function alive() {
+    if (!inflight || socket() !== inflight) return
+    const moved = changed
+    reset()
+    if (moved && active()) restart()
+  }
+  return { reset, hint, alive }
+}
+
+// Only infer a stall after a working inbound path. An idle camera or a muted
+// microphone alone is not enough. Cap attempts until packets actually advance.
+export function stalled(link, stats, now) {
+  let packets = 0
+  for (const s of stats.values())
+    if (s.type === 'inbound-rtp') packets += s.packetsReceived || 0
+  if (!packets) return false
+  if (link.flow?.packets !== packets) {
+    link.flow = { packets, since: now, tries: 0 }
+    return false
+  }
+  const flow = link.flow
+  if (flow.tries >= 2 || now - flow.since < (flow.tries ? 12000 : 5000))
+    return false
+  flow.tries++
+  flow.since = now
+  return true
+}

@@ -24,8 +24,41 @@ try {
   )
   await lobby.close()
   const a = await join('A')
+  // Hold back presentation of the first remote frame while RTP is flowing.
+  await a.evaluate(() => {
+    const native = HTMLVideoElement.prototype.requestVideoFrameCallback
+    HTMLVideoElement.prototype.requestVideoFrameCallback = function (callback) {
+      if (this.muted) return native.call(this, callback)
+      window.reveal = () => {
+        HTMLVideoElement.prototype.requestVideoFrameCallback = native
+        native.call(this, callback)
+      }
+      return 0
+    }
+  })
   const guest = await join('B', a.url())
   await check([a, guest], 2)
+  await a.waitForFunction(() => !!window.reveal)
+  const pending = a.locator('.tile:not(:first-child) video')
+  assert.equal(await pending.evaluate((v) => getComputedStyle(v).opacity), '0')
+  await a.evaluate(() => window.reveal())
+  await a.waitForFunction(
+    () => document.querySelectorAll('.tile[data-frame="ready"]').length === 2,
+  )
+  await guest.click('#video')
+  await a.waitForSelector('.tile[data-frame="off"]')
+  await guest.click('#video')
+  await a.waitForFunction(
+    () => document.querySelectorAll('.tile[data-frame="ready"]').length === 2,
+  )
+  await guest.setViewportSize({ width: 375, height: 720 })
+  assert(
+    await guest.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  )
+  await guest.setViewportSize({ width: 1280, height: 720 })
+  console.log('Frame placeholder, camera off and presentation recovery OK')
   assert(await guest.locator('#record').isHidden())
   a.once('dialog', (d) => d.accept())
   await a.click('#record')

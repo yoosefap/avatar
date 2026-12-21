@@ -1,3 +1,4 @@
+import { localUdp } from './local-udp.mjs'
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -10,6 +11,8 @@ const name = 'avatar-turn-' + randomBytes(6).toString('hex')
 const secret = randomBytes(32).toString('hex')
 const options = { windowsHide: true, stdio: 'ignore' }
 const host = '127.0.0.1'
+const protocol = process.argv.includes('--tcp') ? 'tcp' : 'udp'
+let udp
 const base = (process.env.AVATAR_TEST_BASE = 'http://' + host + ':18785')
 const config = [
   'realm=avatar.local',
@@ -50,7 +53,7 @@ const relay = spawn(
     '--memory=192m',
     '--cpus=1',
     '-p',
-    host + ':13478:3478/tcp',
+    host + ':13479:3478/' + protocol,
     '--entrypoint',
     'sh',
     image,
@@ -67,6 +70,7 @@ let server,
 function shutdown() {
   if (stopped) return
   stopped = true
+  udp?.close()
   server?.kill()
   spawnSync('docker', ['rm', '-f', name], { ...options, timeout: 15000 })
   relay.kill()
@@ -77,7 +81,7 @@ for (const signal of ['SIGINT', 'SIGTERM'])
 try {
   for (let n = 0; n < 90; n++) {
     if (relay.exitCode !== null)
-      throw Error('Coturn failed to start. Check Docker and port 13478.')
+      throw Error('Coturn failed to start. Check Docker and port 13479.')
     await wait(1000)
     if (
       spawnSync(
@@ -93,6 +97,7 @@ try {
     Object.entries(process.env).filter(([k]) => !k.startsWith('RTC_')),
   )
 
+  if (protocol === 'udp') udp = await localUdp(13479)
   server = spawn('target/release/avatar-server', [], {
     ...options,
     env: {
@@ -100,7 +105,7 @@ try {
       RTC_PORT: '18785',
       RTC_TURN_SECRET: secret,
       RTC_ICE_POLICY: 'relay',
-      RTC_TURN_URLS: 'turn:' + host + ':13478?transport=tcp',
+      RTC_TURN_URLS: udp?.url ?? 'turn:' + host + ':13479?transport=tcp',
     },
   })
   await wait(900)
@@ -110,7 +115,7 @@ try {
   browser = b
   const a = await join('A', base, false, 'p2p')
   const other = await join('B', a.url())
-  await relayHandover(a, other)
+  await relayHandover(a, other, protocol, udp?.reset)
   await browser.close()
   if (process.argv.includes('--serve')) {
     console.log(
