@@ -22,7 +22,8 @@ export function directLink({
     .filter((url) => /^turns?:/i.test(url))
   const singleUdp =
     relay && urls.length === 1 && /[?]transport=udp$/i.test(urls[0])
-  let endGathering
+  let endGathering,
+    generation = 0
   const timeout = relay ? 24000 : 15000
   let deadline = setTimeout(failed, timeout)
   pc.onicecandidateerror = ({ errorCode }) => {
@@ -56,6 +57,8 @@ export function directLink({
     deliver(link.stream)
   }
   async function publish(answer, restart = false) {
+    const attempt = ++generation
+    endGathering?.()
     for (const kind of restart ? [] : ['audio', 'video']) {
       const tr = answer
         ? pc.getTransceivers().find((t) => t.receiver.track.kind === kind)
@@ -65,12 +68,14 @@ export function directLink({
       link.senders[kind] = tr.sender
       await tr.sender.replaceTrack(source(kind))
     }
+    if (closed || attempt !== generation) return
     link.quota = false
     await pc.setLocalDescription(
       answer
         ? await pc.createAnswer()
         : await pc.createOffer({ iceRestart: restart }),
     )
+    if (closed || attempt !== generation) return
     // On restart the old generation may still report "complete" for one task.
     // Let adjacent UDP candidates arrive together without waiting for
     // unreachable adapters. TCP and multi-URL setups need the full set.
@@ -101,6 +106,15 @@ export function directLink({
             /^a=candidate:.* typ relay\b/m.test(pc.localDescription?.sdp)
           )
             settle = setTimeout(done, 250)
+          // On handover with STUN alone, an obsolete adapter may never finish.
+          if (
+            restart &&
+            !relay &&
+            !urls.length &&
+            !settle &&
+            /^a=candidate:.* typ srflx\b/m.test(pc.localDescription?.sdp)
+          )
+            settle = setTimeout(done, 400)
         }
         endGathering = done
         pc.addEventListener('icegatheringstatechange', check)
@@ -108,7 +122,7 @@ export function directLink({
         check()
       })
     }
-    if (closed) return
+    if (closed || attempt !== generation) return
     const { type, sdp } = pc.localDescription
     if (!sdp.includes('a=candidate:')) {
       // The old relay may still carry media while a new allocation is denied.
@@ -146,8 +160,11 @@ export function directLink({
     try {
       if (uid > target) send({ op: 'reice', target })
       else {
-        if (pc.signalingState === 'have-local-offer' && (resume || requested))
+        if (pc.signalingState === 'have-local-offer' && (resume || requested)) {
+          generation++
+          endGathering?.()
           await pc.setLocalDescription({ type: 'rollback' })
+        }
         if (pc.signalingState === 'stable')
           await publish(false, !!link.senders.audio)
       }

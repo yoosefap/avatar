@@ -66,3 +66,68 @@ test('stall repair needs prior media, backs off and resets on recovery', () => {
   assert(!sample(61000, 36, 6))
   assert(sample(68000, 36, 6))
 })
+
+test('resumed STUN gathering cancels the old offer and leaves TURN time to gather', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { directLink } = await import('../apps/web/direct.js')
+  class Peer extends EventTarget {
+    signalingState = 'stable'
+    iceGatheringState = 'complete'
+    addTransceiver() {
+      return { sender: { replaceTrack() {} } }
+    }
+    createOffer() {
+      return { type: 'offer', sdp: 'a=candidate:1 typ srflx' }
+    }
+    setLocalDescription(desc) {
+      this.signalingState =
+        desc.type === 'rollback' ? 'stable' : 'have-local-offer'
+      this.localDescription = desc
+    }
+    setRemoteDescription(desc) {
+      this.remoteDescription = desc
+      this.signalingState = 'stable'
+    }
+    close() {}
+  }
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+  globalThis.RTCPeerConnection = Peer
+  globalThis.MediaStream = class {}
+  t.after(() => {
+    delete globalThis.RTCPeerConnection
+    delete globalThis.MediaStream
+  })
+  for (const turn of [false, true]) {
+    let count = 0
+    const link = directLink({
+      ice: {
+        iceServers: [
+          { urls: turn ? 'turn:example.invalid' : 'stun:example.invalid' },
+        ],
+      },
+      uid: 'a',
+      target: 'b',
+      source: () => null,
+      send: () => count++,
+      failed: () => assert.fail(),
+    })
+    await flush()
+    assert.equal(count, 1)
+    await link.receive({ kind: 'answer', sdp: '' })
+    link.pc.iceGatheringState = 'gathering'
+    const first = link.restart(true)
+    await flush()
+    const second = link.restart(true)
+    await flush()
+    t.mock.timers.tick(399)
+    await flush()
+    assert.equal(count, 1)
+    t.mock.timers.tick(1)
+    await flush()
+    assert.equal(count, turn ? 1 : 2)
+    t.mock.timers.tick(4600)
+    await Promise.all([first, second])
+    assert.equal(count, 2)
+    link.close()
+  }
+})

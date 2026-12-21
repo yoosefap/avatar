@@ -1,23 +1,21 @@
-# Avatar 0.7.0 · Coturn UDP, handover recovery and first-frame UI
+# Avatar 0.8.0 · Media recovery across network paths
 
-[Previous report](phase7.md) · [Decision](../adr/0021-local-turn-udp.md)
+[Previous report](phase8.md) · [Decision](../adr/0022-path-quality.md)
 
-## Local relay
+## Local verification on Windows
 
-Reproduced zero allocations visible to the first browser after 10.5 seconds using the Docker listener directly on loopback. A same-machine private IPv4 forwarder delivered bidirectional media. An early optimization that immediately used the first candidate for all single-relay configurations failed a TCP selected-pair assertion. Retain the full gathering window for TCP. Only a single explicit UDP TURN URL in relay-only mode uses a 250 ms settling window.
+Built the embedded web client, debug and release server and both test examples. Formatting, Clippy, workspace tests, documentation, TLS, 14 JS tests, Chrome and Edge calls and Chrome hybrid checks passed. The new tests cover cross-path loss, repeated RTCP reports, rollback during gathering and preserving TURN fallback time.
 
-In one Windows release trial, both Chrome contexts selected UDP relay pairs. The test removed the UDP mappings and closed signaling. The same peer resumed with new ICE credentials. Received audio packets advanced from 39/38 to 93/93 and decoded frames from 15/15 to 62/29. Verification took 1.51 seconds from the start of sampling and 2.36 seconds from mapping removal. A separate TCP run verified media after signaling resume in 2.17 seconds. These include the sampling intervals and are neither playback gap measurements nor service guarantees.
+The impairment fixture dropped 324 datagrams. Both receivers advanced audio in all 23 aligned windows and decoded video in 15. The sender sacrificed video during sustained loss. Normal returned after 23.19 seconds. Both media counters advanced at the first check 504 ms after a 2.5 second interruption ended.
 
-## Other checks
+Local Docker Coturn passed UDP and TCP separately. After UDP mapping removal and signaling recovery the audio packet counters rose from 40/40 to 83/84 and decoded video from 15/14 to 59/62. Verification took 2.40 seconds for UDP and 2.27 seconds for TCP. These include sampling delay and do not measure perceived playback gaps.
 
-Windows builds, formatting, Clippy, Rust tests, documentation, TLS, JS tests, Chrome and Edge call suites, Chrome hybrid and local UDP impairment tests ran locally. In the impairment fixture 323 downstream datagrams were dropped, Normal returned after 25.17 seconds and bidirectional media advanced in the first sample 505 ms after lifting a 2.5 second interruption. The hybrid check suppressed a probe response on an apparently open connection and verified the retained peer and identity in a locked room.
+## Physical trial
 
-Held the first remote video presentation callback while receiving RTP. The tile stayed concealed until presentation. Camera off and on changed the placeholder and restored video. Checked the Persian UI at 375 and 1280 pixels. The mobile toolbar now fits below both video tiles at 375 × 720.
+Used a strict two-party room on the new debug binary with the same embedded assets as release, public STUN and a temporary HTTPS signaling tunnel. No online TURN was available. With consent, a temporary test page sampled numeric counters every 750 ms on the two devices. It buffered up to 36 samples during loss. The production client does not send these reports.
+
+First call, 103 PC and 88 phone samples. The phone reported cellular, then an unclassified connection, then cellular. The two sides received 1850 audio packets each and decoded 568 and 697 frames respectively before the gap. The phone resumed once with its original participant identity and both sides kept the same peer connections. After the gap the PC reached 1999 packets and 639 frames and the phone reached 2047 and 730. Intervals between advancing samples were about 17.2 seconds for audio and 18.0 to 18.7 seconds for video. On the phone, audio advanced 3.0 seconds and decoded frames 4.5 seconds after the first sample reporting cellular again. This is a counter-based observation, not exact playout timing. Only a few seconds of resumed media were observed before exit. The first call does not establish a Wi-Fi leg.
 
 ## Next gate
 
-No new physical or Internet relay run is claimed. With access to a routable relay, repeat Wi-Fi to mobile to Wi-Fi while capturing paired field reports. Verify actual route, media gap, identifier continuity and sustained recovery. Prior physical observations are in the previous report. The local Docker launcher deliberately permits only same-host clients.
-
-## Windows launcher verification
-
-PowerShell consumed the npm argument separator during an interactive serve check. Use npm run coturn:serve or npm run coturn:tcp. The explicit scripts were verified on Windows with both selected protocols. Serve kept the local 0.7.0 endpoint available after UDP mapping loss and relay recovery. Stop the foreground launcher with Ctrl+C or stop its named Docker container.
+Repeat with independently confirmed Wi-Fi and cellular connectivity. Keep both tabs foregrounded and observe sustained media after each change. Repeat with authenticated Internet TURN once a routable endpoint is available. The local Docker service on port 18785 cannot relay an external phone.

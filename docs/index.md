@@ -14,3 +14,5 @@
 [Vue and recording](adr/0019-web-and-recording.md) · [Local Coturn](adr/0020-private-coturn.md) · [Web licenses](web-licenses.txt)
 
 [Local TURN UDP and media continuity](adr/0021-local-turn-udp.md)
+
+[Quality during ICE path changes](adr/0022-path-quality.md)

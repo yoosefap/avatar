@@ -637,9 +637,6 @@ export function startSession() {
   }
   async function receive(m) {
     switch (m.op) {
-      case 'alive':
-        path.alive()
-        break
       case 'reice':
         if (state?.route === 'p2p' && direct?.target === m.from)
           await direct.restart(false, true)
@@ -898,10 +895,19 @@ export function startSession() {
     let chain = Promise.resolve()
     sock.onmessage = (e) => {
       clearTimeout(deadline)
-      if (ws === sock) lastSignal = performance.now()
+      if (ws !== sock || stopped) return
+      lastSignal = performance.now()
+      let message
+      try {
+        message = JSON.parse(e.data)
+      } catch {
+        return sock.close()
+      }
+      // ICE gathering can take longer than the signaling probe deadline.
+      if (message?.op === 'alive') return path.alive()
       chain = chain
         .then(() => {
-          if (sock === ws && !stopped) return receive(JSON.parse(e.data))
+          if (sock === ws && !stopped) return receive(message)
         })
         .catch(() => sock.close())
     }
@@ -1067,13 +1073,13 @@ export function startSession() {
         tiles.get(current.target)?.frames.stalled()
         checkPath(true)
       }
-      const down = measure(current, stats, false)
-      const up = measure({ applied: current.applied }, stats, true)
+      const down = measure((current.down ??= {}), stats, false)
+      const up = measure(current, stats, true)
       rtt = up.rtt
       relay = up.relay
       loss = Math.max(up.loss, down.loss)
       const manual = Number($('budget').value)
-      const receive = Math.max(manual, nextLevel((current.down ??= {}), down))
+      const receive = Math.max(manual, nextLevel(current.down, down))
       const now = performance.now()
       if (
         state?.route === 'p2p' &&

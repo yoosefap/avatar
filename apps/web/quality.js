@@ -28,6 +28,12 @@ export function classify({
 }
 
 export function nextLevel(link, sample) {
+  // Give a newly selected path two windows at a moderate video rate.
+  // Keep stricter limits and require fresh evidence before escalating.
+  if (sample.moved) {
+    link.streak = link.probe = 0
+    link.settling = 2
+  }
   let requested = classify(sample)
   link.level ??= 0
   // A capped encoder can hold the bandwidth estimate near its own ceiling.
@@ -52,12 +58,23 @@ export function nextLevel(link, sample) {
     link.streak = 0
     if (classify(sample) > link.level) link.probe = 2
   }
+  if (link.settling > 0) {
+    link.settling--
+    return Math.max(1, link.level)
+  }
   return link.level
 }
 
 export function measure(link, stats, up) {
   const sample = { loss: 0, rtt: 0, jitter: 0, volume: 0, relay: false }
   const next = new Map()
+  for (const s of stats.values()) {
+    if (s.type !== 'transport' || !s.selectedCandidatePairId) continue
+    if (link.pair && link.pair !== s.selectedCandidatePairId)
+      sample.moved = true
+    link.pair = s.selectedCandidatePairId
+    break
+  }
   let encoderLimit
   for (const s of stats.values()) {
     if (up && s.type === 'outbound-rtp' && s.kind === 'video')
@@ -73,6 +90,13 @@ export function measure(link, stats, up) {
         sample.available = pair.availableOutgoingBitrate
     }
     if (up && s.type === 'remote-inbound-rtp') {
+      const previous = link.previous?.get(s.id)
+      next.set(s.id, s)
+      if (
+        sample.moved ||
+        (previous && s.timestamp != null && previous.timestamp === s.timestamp)
+      )
+        continue
       // A paused encoder can leave the last video loss report frozen indefinitely.
       if (s.kind === 'video' && link.applied === 3) continue
       sample.loss = Math.max(sample.loss, s.fractionLost || 0)
@@ -82,7 +106,7 @@ export function measure(link, stats, up) {
       sample.volume = Math.max(sample.volume, s.audioLevel || 0)
       const prev = link.previous?.get(s.id)
       next.set(s.id, s)
-      if (!prev) continue
+      if (!prev || sample.moved) continue
       const received = s.packetsReceived - prev.packetsReceived
       if (s.kind === 'audio') {
         const samples = s.totalSamplesReceived - prev.totalSamplesReceived

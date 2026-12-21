@@ -72,3 +72,48 @@ test('a constrained sender probes gradually and backs off on renewed loss', () =
   assert.equal(nextLevel(link, { available: 170000, loss: 0.12 }), 3)
   for (let i = 0; i < 10; i++) assert.equal(nextLevel(link, { rtt: 1 }), 3)
 })
+
+test('a path switch isolates loss windows and stages video recovery', () => {
+  const link = {}
+  function read(pair, received, lost) {
+    const stats = new Map([
+      ['t', { type: 'transport', selectedCandidatePairId: pair }],
+      [
+        'a',
+        {
+          type: 'inbound-rtp',
+          id: 'a',
+          packetsReceived: received,
+          packetsLost: lost,
+        },
+      ],
+    ])
+    return nextLevel(link, measure(link, stats, false))
+  }
+  assert.equal(read('wifi', 20, 0), 0)
+  assert.equal(read('wifi', 40, 20), 0)
+  assert.equal(read('cell', 60, 40), 1)
+  assert.equal(read('cell', 80, 40), 1)
+  assert.equal(read('cell', 100, 40), 0)
+  assert.equal(read('wifi', 120, 40), 1)
+  assert.equal(read('wifi', 140, 50), 1)
+  assert.equal(read('wifi', 160, 60), 3)
+  assert.equal(read('cell', 180, 60), 3)
+})
+
+test('one RTCP report cannot trigger two consecutive loss windows', () => {
+  const link = {}
+  function read(timestamp) {
+    const report = {
+      id: 'v',
+      type: 'remote-inbound-rtp',
+      timestamp,
+      fractionLost: 0.3,
+    }
+    return nextLevel(link, measure(link, new Map([['v', report]]), true))
+  }
+  assert.equal(read(100), 0)
+  assert.equal(read(100), 0)
+  assert.equal(read(200), 0)
+  assert.equal(read(300), 3)
+})
