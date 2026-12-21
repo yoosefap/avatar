@@ -12,7 +12,9 @@
   "scripts": {
     "build": "vite build apps/web",
     "dev": "vite apps/web",
-    "coturn": "node scripts/coturn.mjs"
+    "coturn": "node scripts/coturn.mjs",
+    "coturn:serve": "node scripts/coturn.mjs --serve",
+    "coturn:tcp": "node scripts/coturn.mjs --tcp"
   },
   "dependencies": {
     "@fontsource-variable/vazirmatn": "^5.3.1",

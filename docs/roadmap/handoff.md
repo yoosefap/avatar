@@ -17,3 +17,7 @@ Held the first remote video presentation callback while receiving RTP. The tile 
 ## Next gate
 
 No new physical or Internet relay run is claimed. With access to a routable relay, repeat Wi-Fi to mobile to Wi-Fi while capturing paired field reports. Verify actual route, media gap, identifier continuity and sustained recovery. Prior physical observations are in the previous report. The local Docker launcher deliberately permits only same-host clients.
+
+## Windows launcher verification
+
+PowerShell consumed the npm argument separator during an interactive serve check. Use npm run coturn:serve or npm run coturn:tcp. The explicit scripts were verified on Windows with both selected protocols. Serve kept the local 0.7.0 endpoint available after UDP mapping loss and relay recovery. Stop the foreground launcher with Ctrl+C or stop its named Docker container.
