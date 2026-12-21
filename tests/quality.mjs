@@ -117,3 +117,33 @@ test('one RTCP report cannot trigger two consecutive loss windows', () => {
   assert.equal(read(200), 0)
   assert.equal(read(300), 3)
 })
+
+test('two fresh healthy audio windows restore low video but never jump to full quality', () => {
+  for (const up of [false, true]) {
+    const link = { level: 3, applied: 3 }
+    function read(timestamp) {
+      const row = {
+        id: 'a',
+        kind: 'audio',
+        type: up ? 'remote-inbound-rtp' : 'inbound-rtp',
+        timestamp,
+        packetsReceived: timestamp * 90,
+        packetsLost: 0,
+        fractionLost: 0,
+      }
+      return measure(link, new Map([['a', row]]), up)
+    }
+    read(1)
+    assert.equal(nextLevel(link, read(2)), 3)
+    assert.equal(nextLevel(link, { ...read(3), loss: 0.11 }), 3)
+    assert.equal(nextLevel(link, read(4)), 3)
+    assert.equal(nextLevel(link, read(4)), 3)
+    assert.equal(nextLevel(link, read(5)), 3)
+    // The usual four-window fallback still applies without consecutive fresh reports.
+    assert.equal(nextLevel(link, read(6)), 2)
+    const clean = { level: 3 }
+    assert.equal(nextLevel(clean, read(7)), 3)
+    assert.equal(nextLevel(clean, read(8)), 2)
+    assert.equal(nextLevel(clean, read(9)), 2)
+  }
+})

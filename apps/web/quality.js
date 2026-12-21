@@ -48,12 +48,18 @@ export function nextLevel(link, sample) {
     requested = 0
   }
   const direction = Math.sign(requested - link.level)
+  // Only shorten the first recovery step. Missing reports or a path
+  // transition cannot count as evidence that audio has recovered.
+  link.cleanAudio =
+    link.level === 3 && !sample.moved && sample.freshAudio && requested <= 1
+      ? (link.cleanAudio ?? 0) + 1
+      : 0
   link.streak = direction === link.direction ? link.streak + 1 : 1
   link.direction = direction
   if (direction > 0 && link.streak >= 2) {
     link.level = requested
     link.streak = 0
-  } else if (direction < 0 && link.streak >= 4) {
+  } else if (direction < 0 && (link.streak >= 4 || link.cleanAudio >= 2)) {
     link.level--
     link.streak = 0
     if (classify(sample) > link.level) link.probe = 2
@@ -99,6 +105,12 @@ export function measure(link, stats, up) {
         continue
       // A paused encoder can leave the last video loss report frozen indefinitely.
       if (s.kind === 'video' && link.applied === 3) continue
+      if (
+        s.kind === 'audio' &&
+        s.timestamp > previous?.timestamp &&
+        Number.isFinite(s.fractionLost)
+      )
+        sample.freshAudio = true
       sample.loss = Math.max(sample.loss, s.fractionLost || 0)
       sample.jitter = Math.max(sample.jitter, s.jitter || 0)
     }
@@ -109,6 +121,7 @@ export function measure(link, stats, up) {
       if (!prev || sample.moved) continue
       const received = s.packetsReceived - prev.packetsReceived
       if (s.kind === 'audio') {
+        if (received >= 16) sample.freshAudio = true
         const samples = s.totalSamplesReceived - prev.totalSamplesReceived
         const concealed = s.concealedSamples - prev.concealedSamples
         if (samples >= 8000 && concealed >= 0 && concealed <= samples)
