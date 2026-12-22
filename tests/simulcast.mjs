@@ -76,14 +76,40 @@ try {
   await a.selectOption('#budget', '2')
   await verify(true)
   assert.equal(await writeErrors('Low'), 0)
-  // During a forced ICE restart a subscriber can temporarily have no route.
-  // Keep the outage visible and require zero new errors once ICE is connected.
+  // The browser can still report "connected" on the old ICE pair. Keep the
+  // identifiers in the page and prove incoming traffic on a different pair.
+  await a.evaluate(async () => {
+    const pc = peers.find((p) =>
+      p.getTransceivers().some((t) => t.currentDirection === 'recvonly'),
+    )
+    window.downstreamPair = async () => {
+      const stats = await pc.getStats()
+      const transport = [...stats.values()].find(
+        (s) => s.selectedCandidatePairId,
+      )
+      return transport && stats.get(transport.selectedCandidatePairId)
+    }
+    window.beforePair = (await downstreamPair()).id
+  })
   await handover(a)
-  const restart = await writeErrors('Restart')
+  await writeErrors('Signaling resumed')
+  await a.waitForFunction(async () => {
+    const pair = await downstreamPair()
+    return (
+      pair &&
+      pair.id !== beforePair &&
+      pair.state === 'succeeded' &&
+      pair.bytesReceived > 0
+    )
+  })
+  await verify(true)
+  const restart = await writeErrors('Media returned on new pair')
   if (restart)
     console.warn('RTP writes failed during forced ICE restart', restart)
-  await verify(true)
-  assert.equal(await writeErrors('Recovered'), restart)
+  for (let i = 0; i < 3; i++) {
+    await verify(true)
+    assert.equal(await writeErrors('Stable playback'), restart)
+  }
   await a.selectOption('#budget', '3')
   await wait(1500)
   const [, paused, full] = await snapshot()
