@@ -26,6 +26,8 @@ Chrome and Edge passed the default call, local recording, screen sharing and res
 
 ## Failures and remaining work
 
+The [first hosted run](https://github.com/yoosefap/avatar/actions/runs/51124815700) passed the video widths and audio checks but ended with five cumulative RTP write errors. A single final counter could not locate them. Five local repeats with staged sampling showed zero at all checkpoints. The test now requires zero through the first layer switch and reports the count immediately after deliberately interrupting the connection. It checks for zero further errors during recovery, pause, resumption and return to full video. The server still counts every failure. A nonzero restart count needs investigation on the affected network. The original source of the five writes remains unconfirmed.
+
 The first private Coturn check encountered a pre-existing container using UDP port 13479. The fixture now asks Docker to reserve a loopback port and verifies the returned mapping. Both transports passed with the original container still running.
 
 An early layered build negotiated audio but failed to deliver video. Restricting MID and RID registration to layered ingress and clearing forwarded extension metadata resolved this in the three-browser trial. A parser test caught a trailing carriage return on a section ending in a direction attribute. A sender test initially omitted the live track state and skipped the bitrate logic. Both tests now exercise the intended code paths.

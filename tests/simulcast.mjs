@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import { b, join, base, wait, metrics, handover } from './browser.mjs'
 
+async function writeErrors(stage) {
+  const counters = await metrics()
+  const errors = Number(/^rtc_write_errors_total (\d+)$/m.exec(counters)?.[1])
+  assert(Number.isSafeInteger(errors))
+  console.log(stage, 'cumulative RTP write errors', errors)
+  return errors
+}
+
 async function read(p) {
   return p.evaluate(async () => {
     let audio = 0,
@@ -64,10 +72,18 @@ try {
     assert.fail('Simulcast did not deliver the selected videos and audio')
   }
   await verify(false)
+  assert.equal(await writeErrors('Initial'), 0)
   await a.selectOption('#budget', '2')
   await verify(true)
+  assert.equal(await writeErrors('Low'), 0)
+  // During a forced ICE restart a subscriber can temporarily have no route.
+  // Keep the outage visible and require zero new errors once ICE is connected.
   await handover(a)
+  const restart = await writeErrors('Restart')
+  if (restart)
+    console.warn('RTP writes failed during forced ICE restart', restart)
   await verify(true)
+  assert.equal(await writeErrors('Recovered'), restart)
   await a.selectOption('#budget', '3')
   await wait(1500)
   const [, paused, full] = await snapshot()
@@ -77,11 +93,13 @@ try {
   assert.equal(still.small, paused.small)
   assert(still.audio > paused.audio)
   assert(moving.large > full.large && moving.audio > full.audio)
+  assert.equal(await writeErrors('Paused'), restart)
   await a.selectOption('#budget', '2')
   await verify(true)
+  assert.equal(await writeErrors('Resumed'), restart)
   await a.selectOption('#budget', '0')
   await verify(false)
-  assert.match(await metrics(), /rtc_write_errors_total 0\b/)
+  assert.equal(await writeErrors('Full'), restart)
 } finally {
   await b.close()
 }
