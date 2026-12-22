@@ -37,6 +37,8 @@ Each resumable session owns its peer connections. A replacement WebSocket can ta
 
 ## Browser modules
 
+The entry point coordinates feature modules. `lobby.js` handles room setup, `devices.js` manages device selection, `participants.js` renders moderation controls and `diagnostics.js` presents network information. `recording-session.js` coordinates capture with consent. `sfu.js` negotiates the SFU connections and switches the selected receiver track for [simulcast](../adr/0031-two-video-layers.md).
+
 The Vue lobby and meeting views use `app.js` for the session lifecycle. `direct.js` handles direct negotiation, `continuity.js` detects stalled media and `frames.js` waits for presentation. `subscriptions.js` selects remote video. `quality.js` handles direction-specific budgets and [audio playout hints](../adr/0027-direct-redundancy.md). `field.js` stores optional local measurements. `recorder.js` mixes selected media locally after consent. Build these assets before Rust compilation.
 
 ## Resource boundaries

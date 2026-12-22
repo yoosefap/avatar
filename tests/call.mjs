@@ -38,6 +38,31 @@ try {
   })
   const guest = await join('B', a.url())
   await check([a, guest], 2)
+  await a.setViewportSize({ width: 1280, height: 720 })
+  await a.evaluate(() => document.fonts.ready)
+  const actions = a.locator('#members .memberActions').first()
+  await actions.waitFor()
+  assert(
+    await actions.evaluate((group) => {
+      const rect = group.closest('#members').getBoundingClientRect()
+      const boxes = [...group.querySelectorAll('button')].map((btn) =>
+        btn.getBoundingClientRect(),
+      )
+      return (
+        boxes.length === 3 &&
+        boxes.every(
+          (b) =>
+            b.top === boxes[0].top &&
+            b.left >= rect.left - 1 &&
+            b.right <= rect.right + 1 &&
+            b.bottom <= rect.bottom + 1 &&
+            b.top >= rect.top - 1,
+        )
+      )
+    }),
+    'all moderator actions must fit on one visible row',
+  )
+  await a.locator('aside').screenshot({ path: '.lab/panel12.png' })
   await a.waitForFunction(() => !!window.reveal)
   const pending = a.locator('.tile:not(:first-child) video')
   assert.equal(await pending.evaluate((v) => getComputedStyle(v).opacity), '0')

@@ -36,7 +36,7 @@ With permission, use the same devices, browser versions and network for two dire
 - **Buffer time** describes how long audio waited in the receiver. It excludes other parts of the path from microphone to speaker.
 - **Discarded packets** can include unused redundant copies. A rising discard counter alone cannot establish that the call sounds worse.
 
-For a reproducible impairment, see the [network lab](../testing/network.md#severe-direct-loss) and [version comparison](../roadmap/handoff.md). Redundancy adds traffic. Leave it off when bandwidth is already exhausted.
+For a reproducible impairment, see the [network lab](../testing/network.md#severe-direct-loss) and [version comparison](../roadmap/phase13.md#paired-speech-trial). Redundancy adds traffic. Leave it off when bandwidth is already exhausted.
 
 ## Understand room errors
 

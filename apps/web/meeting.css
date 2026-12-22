@@ -184,8 +184,34 @@ body:has(#call:not([hidden])) header {
   background: #49ddb4;
 }
 #members .row {
-  margin: 8px 0;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  margin: 6px 0;
+  gap: 5px 8px;
+}
+.memberActions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+#members .memberActions button {
+  flex: 1 0 auto;
+  padding-inline: 5px;
+  white-space: nowrap;
+}
+#members .memberActions .removeMember {
+  color: var(--danger, #ba324d);
+}
+body.dark #members .memberActions .removeMember {
+  color: #ffabb9;
+}
+#mediaTrust {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+  margin-block: 6px 12px;
 }
 #members i {
   display: grid;
@@ -199,7 +225,10 @@ body:has(#call:not([hidden])) header {
   font-weight: 750;
 }
 #members span {
-  min-width: 62px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 550;
 }
 #members button {

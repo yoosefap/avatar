@@ -1,10 +1,14 @@
+import { setupLobby } from './lobby.js'
+import { setupDevices } from './devices.js'
 import { frameGate } from './frames.js'
 import { continuity, stalled, needsKeyframe } from './continuity.js'
 import { selectedVideos, speakerTracker } from './subscriptions.js'
 import { ui, t, english } from './ui.js'
-import { captureMeeting } from './recorder.js'
+import { recordingSession } from './recording-session.js'
+import { connectSfu, selectLayer } from './sfu.js'
 import { directLink } from './direct.js'
-import { fieldLog } from './field.js'
+import { diagnostics } from './diagnostics.js'
+import { participantRow } from './participants.js'
 let direct, transitionTimer, readyEpoch
 let resumeToken,
   reconnectTimer,
@@ -27,35 +31,15 @@ export function startSession() {
       .forEach((el) => (el.textContent = el.dataset.en))
   }
   const note = (text) => ($('status').textContent = text)
-  const field = fieldLog()
-  $('diagnose').onclick = () => $('field').showModal()
-  $('closeTest').onclick = () => $('field').close()
-  $('beginTest').onclick = () => {
-    field.start($('network').value)
-    $('beginTest').disabled = $('network').disabled = true
-    $('progress').textContent = t('در حال نمونه‌گیری…', 'Sampling…')
-    $('diagnose').classList.add('sampling')
-    $('diagnose').title = t('گزارش آزمون', 'Test report')
-    $('field').close()
-  }
-  $('saveTest').onclick = () => {
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(field.report())], { type: 'application/json' }),
-    )
-    const a = el('a')
-    a.href = url
-    a.download = 'avatar-field-' + Date.now() + '.json'
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(url), 30000)
-  }
+  const field = diagnostics()
   const el = (tag, text = '') => {
     const e = document.createElement(tag)
     e.textContent = text
     return e
   }
-  let ice = {}
+  let ice = {},
+    simulcast = false
   let room = location.hash.slice(1),
-    classroom = false,
     ws,
     uid,
     state,
@@ -77,111 +61,17 @@ export function startSession() {
   const send = (data) => {
     if (ws?.readyState === 1) ws.send(JSON.stringify(data))
   }
-  const pressed = (id, b) => $(id).setAttribute('aria-pressed', String(b))
   const issue = () =>
     note(t('دسترسی دستگاه را بررسی کنید', 'Check device access'))
-  function mode(on) {
-    classroom = on
-    pressed('classroom', on)
-    pressed('meeting', !on)
-    $('topology').hidden = on || !!room
-    $('protection').hidden = on || !!room || $('topology').value === 'sfu'
-    $('hint').textContent = room
-      ? t(
-          'در تماس مستقیم ممکن است IP شما برای طرف مقابل نمایان شود.',
-          'Direct calls may expose your IP address to the other person.',
-        )
-      : on
-        ? t(
-            'کلاس تا ۱۶ نفر. در کلاس کامل، مدرس و دو نفر دیگر می‌توانند هم‌زمان صحبت کنند.',
-            'Up to 16 participants. In a full class, the teacher and two guests can publish at once.',
-          )
-        : $('topology').value !== 'sfu'
-          ? t(
-              'تماس مستقیم ممکن است IP شما را به طرف مقابل نشان دهد. برای نظارت، گزینهٔ سرور را انتخاب کنید.',
-              'Direct calls may expose your IP to the other person. Use SFU for media moderation.',
-            )
-          : t(
-              'همه می‌توانند صدا و تصویر بفرستند.',
-              'Everyone can share audio and video.',
-            )
-  }
-  $('mode').hidden = !!room
-  $('auth').hidden = !!room || location.protocol !== 'https:'
-  $('classroom').onclick = () => mode(true)
-  $('meeting').onclick = () => mode(false)
-  mode(false)
-  $('topology').onchange = () => mode(false)
-  $('enter').textContent = room
-    ? t('ورود به اتاق', 'Join room')
-    : t('ساخت اتاق', 'Create room')
-
-  let recorder, pending
-  function stopRecording() {
-    clearTimeout(pending)
-    pending = null
-    ui.busy = false
-    return recorder?.stop()
-  }
-  function record() {
-    if (recorder) return stopRecording()
-    if (pending) {
-      send({ op: 'record', on: false })
-      return stopRecording()
-    }
-    if (!mine()?.host || !ui.online) return
-    if (
-      !confirm(
-        t(
-          'با رضایت همه، صدا و تصویر جلسه روی این دستگاه ضبط می‌شود. حداکثر ۱۵ دقیقه یا ۲۴۰ مگابایت. شروع شود؟',
-          'With everyone’s consent, record meeting audio and video on this device for up to 15 minutes or 240 MiB?',
-        ),
-      )
-    )
-      return
-    ui.busy = true
-    send({ op: 'record', on: true })
-    pending = setTimeout(() => {
-      stopRecording()
-      send({ op: 'record', on: false })
-      note(t('مهلت تأیید ضبط تمام شد', 'Recording consent timed out'))
-    }, 60000)
-  }
-  function updateRecording() {
-    ui.host = !!mine()?.host
-    const members = Object.values(state.members)
-    const wasOwner = ui.owner
-    ui.requested = members.some((m) => m.recording)
-    ui.owner = !!mine()?.recording
-    ui.consent = !!mine()?.consent
-    ui.announced = ui.requested && members.every((m) => m.consent)
-    if (!ui.owner) {
-      if (wasOwner) stopRecording()
-      return
-    }
-    ui.busy = false
-    if (!ui.announced) return
-    if (!pending || !ui.online) return
-    clearTimeout(pending)
-    pending = null
-    ui.busy = false
-    try {
-      recorder = captureMeeting(tiles, local, (failed) => {
-        recorder = null
-        ui.recording = false
-        if (mine()?.recording) send({ op: 'record', on: false })
-        note(
-          failed
-            ? t('ضبط کامل نشد', 'Incomplete recording')
-            : t('پایان ضبط', 'Recording finished'),
-        )
-      })
-      ui.recording = true
-    } catch {
-      send({ op: 'record', on: false })
-      note(t('ضبط در این مرورگر در دسترس نیست', 'Recording unavailable'))
-    }
-  }
+  const { record, stopRecording, updateRecording, isCapturing } =
+    recordingSession({
+      mine,
+      roster: () => state.members,
+      send,
+      tiles,
+      local,
+      note,
+    })
   let lastCamera, sharedStream
   const preview = frameGate($('preview').parentElement, $('preview'))
   function controls() {
@@ -210,81 +100,17 @@ export function startSession() {
         t('دوربین خاموش است', 'Camera off'),
       )
   }
-  async function updateDevices() {
-    const devices = await navigator.mediaDevices.enumerateDevices()
-    for (const k of kinds) {
-      const s = buttons(k)
-      s.replaceChildren()
-      for (const d of devices.filter((d) => d.kind === k + 'input'))
-        s.add(new Option(d.label || k, d.deviceId))
-      s.hidden = !s.length || (!!uid && !mine()?.allowed)
-      s.value = track(k)?.getSettings().deviceId || ''
-      s.onchange = () => capture(k, s.value).catch(issue)
-    }
-  }
-  async function capture(k, id) {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      [k]: {
-        ...(k === 'video'
-          ? {
-              width: { ideal: 640 },
-              height: { ideal: 360 },
-              frameRate: { ideal: 24 },
-            }
-          : {
-              channelCount: { ideal: 1 },
-              echoCancellation: { ideal: true },
-              noiseSuppression: { ideal: true },
-              autoGainControl: { ideal: true },
-            }),
-        ...(id ? { deviceId: { exact: id } } : {}),
-      },
-    })
-    const fresh = stream.getTracks()[0]
-    if (stopped || (uid && !mine()?.allowed)) {
-      fresh.stop()
-      return
-    }
-    const old = local.getTracks().find((x) => x.kind === k)
-    if (old) {
-      fresh.enabled = old.enabled
-      local.removeTrack(old)
-      old.stop()
-    }
-    local.addTrack(fresh)
-    fresh.onended = controls
-    if (k !== 'video' || !display) await replaceLocal(k, fresh)
-    controls()
-    await updateDevices()
-  }
-  async function prepare() {
-    if (!navigator.mediaDevices) {
-      issue()
-      return
-    }
-    ui.preparing = true
-    const results = await Promise.allSettled(
-      kinds.filter((k) => !track(k)).map((k) => capture(k)),
-    )
-    ui.preparing = false
-    if (results.some((r) => r.status === 'rejected')) issue()
-    $('check').hidden = !!track('video')
-  }
-  let preparation
-  const prepareOnce = () =>
-    (preparation ??= prepare().finally(() => {
-      preparation = null
-      ui.preparing = false
-    }))
-  $('check').onclick = prepareOnce
-  for (const k of kinds)
-    $(k).onclick = async () => {
-      const tr = track(k)
-      if (tr) {
-        tr.enabled = !tr.enabled
-        controls()
-      } else await capture(k).catch(issue)
-    }
+  const prepare = setupDevices({
+    kinds,
+    buttons,
+    issue,
+    track,
+    allowed: () => !stopped && (!uid || mine()?.allowed),
+    sharing: () => !!display,
+    controls,
+    local,
+    replaceLocal,
+  })
   async function stopShare() {
     display?.stop()
     display = null
@@ -376,8 +202,20 @@ export function startSession() {
     for (const { id } of rows) {
       const link = links.get(id)
       const pause = !selected.has(id)
-      if (pause === link.requestedPause) continue
-      send({ op: 'video', target: id, on: !pause })
+      const low =
+        !!link.videoTracks &&
+        !pause &&
+        (Number($('budget').value) === 2 || link.level >= 1)
+      if (low && !link.requestedPause && performance.now() < link.retryLayer)
+        continue
+      if (pause === link.requestedPause && low === !!link.requestedLow) continue
+      link.requestedLow = low
+      send({
+        op: 'video',
+        target: id,
+        on: !pause,
+        ...(low ? { low: true } : {}),
+      })
       link.requestedPause = pause
     }
   }
@@ -490,6 +328,10 @@ export function startSession() {
       route === 'switching'
         ? t('انتقال به سرور…', 'Switching to SFU…')
         : route.toUpperCase()
+    $('route').title =
+      route === 'p2p'
+        ? t('مسیر رسانه بین دو مرورگر است.', 'Browser-to-browser media path.')
+        : t('سرور به رسانه دسترسی دارد.', 'The SFU can access media.')
     if (direct && !members[direct.target]) closeDirect()
     if (route !== 'switching') {
       clearInterval(transitionTimer)
@@ -561,69 +403,24 @@ export function startSession() {
     clearTimeout(l.timer)
     l.pc.close()
   }
-  async function connect(target) {
-    const up = target === 'self',
-      pc = new RTCPeerConnection(ice),
-      request = ++serial
-    const link = {
-      pc,
-      request,
-      senders: {},
-      stream: new MediaStream(),
-      requestedPause: false,
-    }
-    links.set(target, link)
-    for (const k of kinds) {
-      const tr = pc.addTransceiver(k, {
-        direction: up ? 'sendonly' : 'recvonly',
-      })
-      link.senders[k] = tr.sender
-    }
-    if (up)
-      for (const k of kinds)
-        await link.senders[k].replaceTrack(
-          k === 'video' && display ? display : track(k) || null,
-        )
-    pc.ontrack = ({ track: remote }) => {
-      if (links.get(target) !== link) return
-      link.stream.addTrack(remote)
-      if (state?.route === 'sfu') attach(target, link.stream)
-    }
-    pc.onconnectionstatechange = () => {
-      if (links.get(target) !== link) return
-      if (state?.route === 'switching') {
-        if (pc.connectionState === 'failed')
-          send({ op: 'abort', epoch: state.epoch })
-        return
-      }
-      if (
-        !link.restarting &&
-        ['disconnected', 'failed'].includes(pc.connectionState)
-      ) {
-        tiles.get(target)?.frames.stalled()
-        if (!link.timer)
-          link.timer = setTimeout(
-            () => recover(target, link),
-            pc.connectionState === 'failed' ? 0 : 4000,
-          )
-      } else if (pc.connectionState === 'connected' && !link.restarting) {
-        clearTimeout(link.timer)
-        link.timer = null
-        if (!up) updateVideos()
-      }
-      if (up && pc.connectionState === 'connected') {
+  function connect(target) {
+    return connectSfu(target, {
+      links,
+      ice,
+      request: ++serial,
+      simulcast,
+      source,
+      route: () => state?.route,
+      epoch: () => state?.epoch,
+      attach,
+      send,
+      tiles,
+      recover,
+      updateVideos,
+      note,
+      connected: () => {
         retry = 0
-        note(t('متصل', 'Connected'))
-      }
-    }
-    await pc.setLocalDescription(await pc.createOffer())
-    if (links.get(target) !== link) return
-    send({
-      op: 'offer',
-      request,
-      target,
-      sdp: pc.localDescription.sdp,
-      video: true,
+      },
     })
   }
   $('listen').onclick = () => {
@@ -669,46 +466,28 @@ export function startSession() {
         audioOnly.delete(id)
       }
     for (const [id, m] of Object.entries(state.members)) {
-      const tile = tileFor(id),
-        row = el('div')
-      row.className = 'row'
-      const label =
-        (m.hand ? '✋ ' : m.sharing ? '▣ ' : '') +
-        m.name +
-        (m.host ? t(' · میزبان', ' · Host') : '')
+      const tile = tileFor(id)
+      const { row, label } = participantRow({
+        id,
+        member: m,
+        host: me.host,
+        self: id === uid,
+        sfu: state.route === 'sfu',
+        hidden: audioOnly.has(id),
+        send,
+        toggle: () => {
+          if (!audioOnly.delete(id)) audioOnly.add(id)
+          updateVideos()
+          render()
+        },
+      })
       tile.letter.textContent = Array.from(m.name)[0]
       tile.label.textContent = label
       tile.box.hidden = state.classroom && !m.allowed && publishing > 0
-      const badge = el('i', Array.from(m.name)[0])
-      badge.setAttribute('aria-hidden', 'true')
-      row.append(badge, el('span', label))
-      const action = (title, fn) => {
-        const b = el('button', title)
-        b.onclick = fn
-        row.append(b)
-      }
       if (id !== uid) {
         if (state.route === 'sfu' && links.has(id))
           attach(id, links.get(id).stream)
         showRemote(id, tile.video.srcObject)
-        if (state.route === 'sfu' && m.allowed)
-          action(
-            audioOnly.has(id)
-              ? t('تصویر', 'Video')
-              : t('فقط صدا', 'Audio only'),
-            () => {
-              if (!audioOnly.delete(id)) audioOnly.add(id)
-              updateVideos()
-              render()
-            },
-          )
-        if (me.host && !m.host) {
-          if (state.route === 'sfu')
-            action(m.allowed ? t('قطع', 'Block') : t('اجازه', 'Allow'), () =>
-              send({ op: 'permit', target: id, on: !m.allowed }),
-            )
-          action(t('اخراج', 'Remove'), () => send({ op: 'kick', target: id }))
-        }
       }
       $('members').append(row)
     }
@@ -727,6 +506,7 @@ export function startSession() {
       'برای اجازه به نفر بعد، ارسال یکی از افراد را قطع کنید',
       'Revoke one publishing grant first',
     ),
+    capacity: t('ظرفیت اتصال تکمیل است', 'Connection limit reached'),
     denied: t('اجازه ندارید', 'Access denied'),
     negotiation: t('خطای اتصال رسانه', 'Media negotiation failed'),
   }
@@ -764,13 +544,15 @@ export function startSession() {
           ui.online = true
           for (const link of links.values()) link.requestedPause = undefined
           if (direct) direct.limit = undefined
-          if (mine()?.recording && !recorder) send({ op: 'record', on: false })
+          if (mine()?.recording && !isCapturing())
+            send({ op: 'record', on: false })
           field.resumed()
           note(t('ارتباط با اتاق بازیابی شد', 'Session resumed'))
           repairPaths(true)
         }
         break
       case 'joined':
+        simulcast = m.simulcast === true
         resumeToken = m.resume
         ice = m.ice || {}
         uid = m.id
@@ -812,6 +594,13 @@ export function startSession() {
         if (l) {
           if (l.paused && m.on) l.videoGap = true
           l.paused = !m.on
+          if (m.on && l.videoTracks) {
+            selectLayer(l, !!m.low)
+            if (l.requestedLow && !m.low) {
+              l.requestedLow = false
+              l.retryLayer = performance.now() + 5000
+            }
+          }
           l.decode = undefined
           l.flow = undefined
         }
@@ -1036,72 +825,17 @@ export function startSession() {
     }
     sock.onclose = lost
   }
-  $('start').onsubmit = async (e) => {
-    e.preventDefault()
-    if (stopped) {
-      location.replace('/')
-      return
-    }
-    if (!$('name').value.trim()) return
-    $('enter').disabled = true
-    ui.joining = true
-    note(t('در حال آماده‌سازی جلسه…', 'Preparing meeting…'))
-    sessionStorage.displayName = $('name').value.trim()
-    try {
-      if (!room) {
-        const headers = { 'Content-Type': 'application/json' }
-        if ($('key').value) headers.Authorization = 'Bearer ' + $('key').value
-        const res = await fetch('/api/v1/rooms', {
-          signal: AbortSignal.timeout(15000),
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            classroom,
-            mode: classroom ? 'sfu' : $('topology').value,
-            protectedAudio:
-              !$('protection').hidden && $('protectedAudio').checked,
-          }),
-        })
-        $('key').value = ''
-        if (res.status === 401) {
-          $('auth').hidden = false
-          note(t('کلید ساخت اتاق را بررسی کنید', 'Check room creation key'))
-          ui.joining = false
-          $('enter').disabled = false
-          return
-        }
-        if (res.status === 400) {
-          note(
-            t(
-              'تماس مستقیم در این سرور غیرفعال است',
-              'Direct calls disabled on this server',
-            ),
-          )
-          ui.joining = false
-          $('enter').disabled = false
-          return
-        }
-        if (!res.ok) throw Error()
-        ;({ room, owner } = await res.json())
-        sessionStorage.setItem('host-' + room, owner)
-        history.replaceState(null, '', '#' + room)
-      }
-      if (preparation || !local.getTracks().length) await prepareOnce()
-      join()
-    } catch {
-      note(t('ساخت اتاق ناموفق بود', 'Room creation failed'))
-      ui.joining = false
-      $('enter').disabled = false
-    }
-  }
-  $('invite').onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(location.href)
-      note(t('لینک کپی شد', 'Link copied'))
-    } catch {
-      prompt(t('لینک دعوت', 'Invitation'), location.href)
-    }
-  }
+  setupLobby({
+    room,
+    created: (id, key) => {
+      room = id
+      owner = key
+    },
+    prepare,
+    stopped: () => stopped,
+    note,
+    join,
+  })
   $('leave').onclick = async () => {
     await stopRecording()
     send({ op: 'leave' })

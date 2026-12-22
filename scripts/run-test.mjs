@@ -16,6 +16,8 @@ await once(reservation, 'close')
 const env = { ...process.env }
 for (const k of Object.keys(env)) if (k.startsWith('RTC_')) delete env[k]
 env.RTC_PORT = String(port)
+const simulcast = process.argv.includes('--simulcast')
+if (simulcast) env.RTC_SIMULCAST = 'true'
 process.env.AVATAR_TEST_BASE = 'http://127.0.0.1:' + port
 const server = spawn(
   'target/' + exe + '/' + (echo ? 'examples/echo' : 'avatar-server'),
@@ -41,11 +43,13 @@ try {
   await import(
     echo
       ? '../experiments/browser-interoperability/echo.mjs'
-      : process.argv.includes('--hybrid')
-        ? '../tests/hybrid.mjs'
-        : process.argv.includes('--scale')
-          ? '../tests/scale.mjs'
-          : '../tests/call.mjs'
+      : simulcast
+        ? '../tests/simulcast.mjs'
+        : process.argv.includes('--hybrid')
+          ? '../tests/hybrid.mjs'
+          : process.argv.includes('--scale')
+            ? '../tests/scale.mjs'
+            : '../tests/call.mjs'
   )
 } finally {
   server.kill()

@@ -53,7 +53,7 @@ const relay = spawn(
     '--memory=192m',
     '--cpus=1',
     '-p',
-    host + ':13479:3478/' + protocol,
+    host + '::3478/' + protocol,
     '--entrypoint',
     'sh',
     image,
@@ -81,7 +81,7 @@ for (const signal of ['SIGINT', 'SIGTERM'])
 try {
   for (let n = 0; n < 90; n++) {
     if (relay.exitCode !== null)
-      throw Error('Coturn failed to start. Check Docker and port 13479.')
+      throw Error('Coturn failed to start. Check Docker and the pinned image.')
     await wait(1000)
     if (
       spawnSync(
@@ -97,7 +97,21 @@ try {
     Object.entries(process.env).filter(([k]) => !k.startsWith('RTC_')),
   )
 
-  if (protocol === 'udp') udp = await localUdp(13479)
+  // Docker reserves the host port atomically, even with other labs running.
+  const mapping = spawnSync('docker', ['port', name, '3478/' + protocol], {
+    windowsHide: true,
+    timeout: 5000,
+    encoding: 'utf8',
+  })
+  const port = Number(/^127\.0\.0\.1:(\d+)$/.exec(mapping.stdout?.trim())?.[1])
+  if (
+    mapping.status !== 0 ||
+    !Number.isInteger(port) ||
+    port < 1 ||
+    port > 65535
+  )
+    throw Error('Missing loopback-only Coturn port mapping')
+  if (protocol === 'udp') udp = await localUdp(port)
   server = spawn('target/release/avatar-server', [], {
     ...options,
     env: {
@@ -105,7 +119,7 @@ try {
       RTC_PORT: '18785',
       RTC_TURN_SECRET: secret,
       RTC_ICE_POLICY: 'relay',
-      RTC_TURN_URLS: udp?.url ?? 'turn:' + host + ':13479?transport=tcp',
+      RTC_TURN_URLS: udp?.url ?? `turn:${host}:${port}?transport=tcp`,
     },
   })
   await wait(900)

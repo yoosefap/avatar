@@ -63,7 +63,9 @@ sequenceDiagram
 
 Offer audio before optional video. Use sendonly for the self target and recvonly for other participants. Allow one pending offer per target. The answer echoes the request identifier. The ICE-lite responder removes remote candidate lines and gathers host candidates before answering. There is no trickle exchange.
 
-- Use `video(target,on)` to change a downstream video binding while retaining audio. The server echoes the operation when applied. This cannot change publication or membership. Drop the subscription before replacing its negotiated media slots.
+When `joined.simulcast` is true, the publisher can offer two VP8 encodings on one video section with ordered send RIDs `q` and `f`. A subscriber can add a second receive-only video section after the main one for the small picture. Use a single video slot when the flag is absent or false. See the [negotiation decision](../adr/0031-two-video-layers.md).
+
+- Use `video(target,on,low?)` to change a downstream video binding while retaining audio. The optional boolean `low` requests the smaller stream and defaults to false. Read the effective `low` in the reply before switching tracks. A single-layer sender can keep the subscriber on the main stream. This cannot change publication or membership. Drop the subscription before replacing its negotiated media slots.
 - Use `keyframe(target)` on an active video subscription to request a refresh. No reply is required. The server limits requests to one every two seconds per subscription and coalesces them with RTCP feedback for the publication.
 - The browser sends `restart(target,request,sdp)` after four seconds disconnected or immediate failure. Keep the same media slots and directions. The server replies with an answer. The browser allows 12 seconds before reconnecting.
 
@@ -81,4 +83,4 @@ A host sends `record(on=true)` to open one request. The requesting host consents
 
 ## Limits
 
-Frames and messages are bounded at 64 KiB, with SDP below 48,000 bytes. A connection accepts up to 40 messages per second. Each member has a 64-event queue. The server admits at most 64 WebSockets and 32 rooms. Meetings admit eight, direct rooms two and classes up to sixteen. State includes `publisherLimit` for the current roster, including hosts. Classrooms reject subscriptions to listeners and close downstream peers on revocation. A grant over budget returns `publisher_limit`. An additional seat exceeding the [room budget](../adr/0024-selective-subscriptions.md) returns `full`.
+Frames and messages are bounded at 64 KiB, with SDP below 48,000 bytes. A connection accepts up to 40 messages per second. Each member has a 64-event queue. The default [admission limits](../deployment/internet.md#admission-limits) allow 64 pending upgrades, 256 sessions and 64 rooms with separate per-IP quotas. Meetings admit eight, direct rooms two and classes up to sixteen. State includes `publisherLimit` for the current roster, including hosts. Classrooms reject subscriptions to listeners and close downstream peers on revocation. A grant over budget returns `publisher_limit`. An additional seat exceeding the [room budget](../adr/0024-selective-subscriptions.md) returns `full`.

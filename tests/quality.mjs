@@ -55,6 +55,40 @@ test('redundant copies do not trigger late-packet buffering', () => {
   assert.equal(receiver.jitterBufferTarget, null)
 })
 
+test('simulcast shares a fixed video budget and pauses both encodings', async () => {
+  let encodings = [{ rid: 'q' }, { rid: 'f' }]
+  const video = {
+    track: { readyState: 'live' },
+    getParameters: () => ({ encodings }),
+    setParameters: async (params) => {
+      encodings = params.encodings
+    },
+  }
+  const link = { senders: { video } }
+  await applySender(link, 0, false)
+  assert.deepEqual(
+    encodings.map((e) => e.maxBitrate),
+    [150000, 750000],
+  )
+  assert.deepEqual(
+    encodings.map((e) => e.scaleResolutionDownBy),
+    [2, 1],
+  )
+  await applySender(link, 2, false)
+  assert.equal(
+    encodings.reduce((n, e) => n + e.maxBitrate, 0),
+    165000,
+  )
+  await applySender(link, 3, false)
+  assert(encodings.every((e) => !e.active))
+  await applySender(link, 0, true)
+  assert(encodings.every((e) => e.active))
+  assert.equal(
+    encodings.reduce((n, e) => n + e.maxBitrate, 0),
+    1800000,
+  )
+})
+
 test('a direct audio probe keeps the same sender and restores the cap on expiry', async () => {
   const caps = []
   const audio = {

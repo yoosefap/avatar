@@ -1,4 +1,6 @@
 //! Connection lifecycle and signaling. No RTP processing in the session loop.
+pub mod admission;
+use admission::{Admission, Pending, Seat};
 use avatar_core::{Action, CAPACITY, Join, id};
 use avatar_sfu::{self as media, Counters, Feed};
 use avatar_transport::{self as transport, Peer};
@@ -9,10 +11,13 @@ use std::sync::{
 use tokio::sync::Mutex;
 pub type Room = avatar_room::Room<Feed>;
 pub type Rooms = Arc<Mutex<BTreeMap<String, Room>>>;
-type Resumes = Arc<Mutex<BTreeMap<(String, String), mpsc::Sender<WebSocket>>>>;
+type Replacement = (WebSocket, Pending);
+type Resumes = Arc<Mutex<BTreeMap<(String, String), mpsc::Sender<Replacement>>>>;
 #[derive(Clone, Default)]
 pub struct App {
     pub disable_p2p: bool,
+    pub simulcast: bool,
+    pub admission: Admission,
     pub network: Arc<avatar_network::Network>,
     pub create_key: Option<Arc<String>>,
     pub rooms: Rooms,
@@ -42,9 +47,11 @@ struct Link {
     pc: Peer,
     gate: Option<media::VideoGate>,
     video: bool,
+    layered: bool,
 }
 struct Session {
     app: App,
+    seat: Seat,
     room: String,
     uid: String,
     peers: BTreeMap<String, Link>,
@@ -61,7 +68,7 @@ impl Session {
             !self.peers.contains_key(&target) && self.peers.len() < CAPACITY && target != self.uid,
             "invalid route"
         );
-        media::validate(&sdp, up, video)?;
+        let layered = media::validate_layers(&sdp, up, video, self.app.simulcast)?;
         ensure!(!up || video, "two slots required");
         let (feed, slot) = {
             let rooms = self.app.rooms.lock().await;
@@ -75,17 +82,18 @@ impl Session {
             ensure!(up || !room.classroom || publisher.allowed, "listener");
             (publisher.feed.clone(), room.reserve_link()?)
         };
-        let pc = transport::open(self.app.network.media).await?;
+        let pc = transport::open_with_rids(self.app.network.media, up && layered).await?;
         let link = self.peers.entry(target).or_insert_with(|| Link {
             _slot: slot,
             pc: pc.clone(),
             gate: None,
             video,
+            layered,
         });
         if up {
             feed.publish(&pc, self.app.stats.clone())?;
         } else {
-            link.gate = feed.subscribe(&pc, video).await?;
+            link.gate = feed.subscribe(&pc, video, layered).await?;
         }
         transport::answer(&pc, sdp).await
     }
@@ -104,10 +112,10 @@ impl Session {
                     let _ = timeout(Duration::from_secs(2), gate.refresh()).await;
                 }
             }
-            Action::Video { target, on } => {
+            Action::Video { target, on, low } => {
                 if let Some(gate) = self.peers.get_mut(&target).and_then(|l| l.gate.as_mut()) {
-                    timeout(Duration::from_secs(3), gate.set(on)).await??;
-                    send(ws, json!({"op":"video","target":target,"on":on})).await?;
+                    let low = timeout(Duration::from_secs(3), gate.set(on, low)).await??;
+                    send(ws, json!({"op":"video","target":target,"on":on,"low":low})).await?;
                 }
             }
             Action::Restart {
@@ -124,7 +132,11 @@ impl Session {
                     .await?;
                     return Ok(true);
                 };
-                media::validate(&sdp, target == "self", link.video)?;
+                ensure!(
+                    media::validate_layers(&sdp, target == "self", link.video, self.app.simulcast)?
+                        == link.layered,
+                    "restart changed layers"
+                );
                 let answer =
                     timeout(Duration::from_secs(10), transport::answer(&link.pc, sdp)).await??;
                 send(
@@ -222,11 +234,11 @@ impl Session {
         mut ws: WebSocket,
         mut rx: mpsc::Receiver<Value>,
         token: Option<&str>,
-        mut replacements: mpsc::Receiver<WebSocket>,
+        mut replacements: mpsc::Receiver<Replacement>,
     ) -> Result<()> {
         send(
             &mut ws,
-            json!({"op":"joined","id":self.uid,"v":1,"resume":token,"ice":self.app.network.browser(&self.uid)?}),
+            json!({"op":"joined","simulcast":self.app.simulcast,"id":self.uid,"v":1,"resume":token,"ice":self.app.network.browser(&self.uid)?}),
         )
         .await?;
         let mut tick = tokio::time::interval(Duration::from_secs(10));
@@ -236,7 +248,10 @@ impl Session {
         let mut start = last;
         loop {
             let replacement = tokio::select! {
-                socket=replacements.recv(), if token.is_some()=>socket,
+                socket=replacements.recv(), if token.is_some()=>match socket {
+                    Some((next,pending))=>{if self.seat.move_to(pending).is_err(){continue} Some(next)}
+                    None=>break,
+                },
                 msg = rx.recv() => {
                     let Some(msg) = msg.filter(|_| !rx.is_closed()) else {
                         send(&mut ws,json!({"op":"removed"})).await?;
@@ -275,9 +290,16 @@ impl Session {
             drop(ws);
             ws = match replacement {
                 Some(next) => next,
-                None => timeout(Duration::from_secs(25), replacements.recv())
-                    .await?
-                    .context("closed")?,
+                None => timeout(Duration::from_secs(25), async {
+                    while let Some((next, pending)) = replacements.recv().await {
+                        if self.seat.move_to(pending).is_ok() {
+                            return Some(next);
+                        }
+                    }
+                    None
+                })
+                .await?
+                .context("closed")?,
             };
             {
                 let rooms = self.app.rooms.lock().await;
@@ -297,7 +319,7 @@ impl Session {
         Ok(())
     }
 }
-pub async fn handle(mut ws: WebSocket, app: App) {
+pub async fn handle(mut ws: WebSocket, app: App, pending: Pending) {
     let Ok(Some(Ok(Message::Text(text)))) = timeout(Duration::from_secs(8), ws.recv()).await else {
         return;
     };
@@ -306,7 +328,7 @@ pub async fn handle(mut ws: WebSocket, app: App) {
         if request.v == 1
             && let Some(tx) = app.resumes.lock().await.get(&key).cloned()
         {
-            let _ = tx.try_send(ws);
+            let _ = tx.try_send((ws, pending));
         } else {
             let _ = send(&mut ws, json!({"op":"error","code":"resume_expired"})).await;
         }
@@ -318,6 +340,10 @@ pub async fn handle(mut ws: WebSocket, app: App) {
     if join.v != 1 {
         return;
     }
+    let Ok(seat) = pending.admit() else {
+        let _ = send(&mut ws, json!({"op":"error","code":"capacity"})).await;
+        return;
+    };
     let uid = id();
     let (tx, rx) = mpsc::channel(64);
     let result = app
@@ -329,6 +355,7 @@ pub async fn handle(mut ws: WebSocket, app: App) {
         .ok_or("expired")
         .and_then(|r| r.join(&uid, &join.name, &join.owner, tx));
     if let Err(code) = result {
+        drop(seat);
         let _ = send(&mut ws, json!({"op":"error","code":code})).await;
         return;
     }
@@ -350,6 +377,7 @@ pub async fn handle(mut ws: WebSocket, app: App) {
     }
     let mut session = Session {
         app,
+        seat,
         room: join.room,
         uid,
         peers: BTreeMap::new(),

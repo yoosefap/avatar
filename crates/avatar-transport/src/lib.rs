@@ -21,6 +21,13 @@ pub fn tracks() -> [Output; 2] {
         ))
     })
 }
+pub fn preview() -> Output {
+    Arc::new(TrackLocalStaticRTP::new(
+        codec("video/VP8"),
+        "preview".into(),
+        "preview".into(),
+    ))
+}
 fn codec(mime: &str) -> RTCRtpCodecCapability {
     let audio = mime.starts_with("audio");
     RTCRtpCodecCapability {
@@ -36,6 +43,9 @@ fn codec(mime: &str) -> RTCRtpCodecCapability {
     }
 }
 pub async fn open(policy: avatar_network::Media) -> Result<Peer> {
+    open_with_rids(policy, false).await
+}
+pub async fn open_with_rids(policy: avatar_network::Media, simulcast: bool) -> Result<Peer> {
     let mut media = MediaEngine::default();
     for (mime, pt, kind) in [
         (
@@ -57,6 +67,20 @@ pub async fn open(policy: avatar_network::Media) -> Result<Peer> {
             },
             kind,
         )?;
+    }
+    if simulcast {
+        for uri in [
+            "urn:ietf:params:rtp-hdrext:sdes:mid",
+            "urn:ietf:params:rtp-hdrext:sdes:rtp-stream-id",
+        ] {
+            media.register_header_extension(
+                webrtc::rtp_transceiver::rtp_codec::RTCRtpHeaderExtensionCapability {
+                    uri: uri.into(),
+                },
+                webrtc::rtp_transceiver::rtp_codec::RTPCodecType::Video,
+                None,
+            )?;
+        }
     }
     let registry = register_default_interceptors(Default::default(), &mut media)?;
     let mut settings = SettingEngine::default();

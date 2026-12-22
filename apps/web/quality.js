@@ -318,14 +318,25 @@ export async function applySender(link, level, display) {
   const params = sender.getParameters()
   const enc = params.encodings?.[0]
   if (!enc) return
-  enc.active = level < 3
-  enc.maxBitrate = (
+  const full = params.encodings.find((e) => e.rid === 'f') || enc
+  full.active = level < 3
+  full.maxBitrate = (
     display
       ? [1800000, 620000, 225000, 100000]
       : [900000, 420000, 165000, 90000]
   )[level]
-  enc.maxFramerate = (display ? [15, 9, 5, 3] : [24, 18, 10, 5])[level]
-  enc.scaleResolutionDownBy = (display ? [1, 1, 1.5, 2] : [1, 1.5, 2, 2])[level]
+  full.maxFramerate = (display ? [15, 9, 5, 3] : [24, 18, 10, 5])[level]
+  full.scaleResolutionDownBy = (display ? [1, 1, 1.5, 2] : [1, 1.5, 2, 2])[
+    level
+  ]
+  const preview = params.encodings.find((e) => e.rid === 'q')
+  if (preview && preview !== full) {
+    preview.active = full.active
+    preview.maxBitrate = Math.min(150000, Math.floor(full.maxBitrate * 0.25))
+    full.maxBitrate -= preview.maxBitrate
+    preview.maxFramerate = Math.min(full.maxFramerate, 12)
+    preview.scaleResolutionDownBy = full.scaleResolutionDownBy * 2
+  }
   await sender.setParameters(params)
   link.applied = level
   link.source = sender.track

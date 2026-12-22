@@ -104,6 +104,8 @@ pub enum Action {
     Video {
         target: String,
         on: bool,
+        #[serde(default)]
+        low: bool,
     },
     Keyframe {
         target: String,

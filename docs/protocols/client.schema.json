@@ -251,6 +251,7 @@
         "op": {
           "const": "video"
         },
+        "low": {"type":"boolean"},
         "target": {
           "type": "string",
           "pattern": "^[a-f0-9]{32}$"

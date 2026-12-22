@@ -56,6 +56,26 @@ Avatar reads process environment variables at startup. It does not load a .env f
 | `RTC_STUN_URLS`, `RTC_TURN_URLS` | Optional comma-separated lists, at most eight entries each. Keep credentials out of URLs. |
 | `RTC_TURN_SECRET` | Signing secret for time-limited browser credentials. For an isolated trial, the [temporary account](../testing/handover.md) is a separate authentication option. |
 | `RTC_ICE_POLICY` | Defaults to all. Relay requires TURN URLs and credentials. |
+| `RTC_SIMULCAST` | Defaults to false. Set true for the [two-layer SFU trial](../adr/0031-two-video-layers.md). Direct calls are unchanged. |
+
+## Admission limits
+
+These settings apply to source builds from 0.12.0. Use positive integers within the ranges below. Invalid values stop startup. Changes require a restart.
+
+| Variable | Default | Maximum | Resource |
+| --- | ---: | ---: | --- |
+| `RTC_MAX_ROOMS` | 64 | 1024 | Rooms including unused invitations until expiry |
+| `RTC_MAX_SESSIONS` | 256 | 4096 | Admitted and resumable sessions |
+| `RTC_SESSIONS_PER_IP` | 32 | 4096 | Sessions per socket peer address |
+| `RTC_MAX_PENDING` | 64 | 1024 | WebSockets awaiting admission |
+| `RTC_PENDING_PER_IP` | 6 | 1024 | Pending sockets per peer address |
+| `RTC_WS_ATTEMPTS_PER_IP` | 48 | 4096 | Accepted upgrades per peer address in a fixed ten-second window |
+
+The first frame must arrive within eight seconds. An idle socket reserves only pending capacity. The server returns HTTP 429 for per-address upgrade limits and 503 for global pending or source table exhaustion. A rejected new session receives `capacity` after upgrade. A full room registry returns HTTP 429 on creation. A retained session occupies its seat for up to 25 seconds after disconnect. A successful resume transfers that charge to the new address. See [admission design](../adr/0030-signaling-admission.md).
+
+For a classroom on a shared network, start with staggered joins. Check `rtc_pending_ws`, `rtc_members`, reconnects and refusal counts at the edge before tuning. A school, mobile carrier NAT or reverse proxy can present one address for many participants. The server ignores forwarded IP headers. Enforce separate client limits and request timeouts at a trusted proxy before raising its shared quota. Keep the per-IP pending ceiling below the global one.
+
+The per-room budget remains 64 SFU peer connections. An eight-person meeting with full subscriptions can use all 64. Size CPU, bandwidth, UDP ports and TURN allocations separately. The configured session limit gives no throughput guarantee.
 
 ## Verify reachability
 

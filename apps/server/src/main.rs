@@ -2,7 +2,7 @@ use avatar_core::id;
 use avatar_signaling::{self as signal, App, Room};
 use axum::{
     Json, Router,
-    extract::{Request, State, WebSocketUpgrade},
+    extract::{ConnectInfo, Request, State, WebSocketUpgrade},
     http::{StatusCode, header},
     middleware::{self, Next},
     response::{Html, IntoResponse, Response},
@@ -40,7 +40,7 @@ async fn create(
     }
     let mut rooms = app.rooms.lock().await;
     rooms.retain(|_, r| !r.expired());
-    if rooms.len() >= 32 {
+    if rooms.len() >= app.admission.limits.rooms {
         return (
             StatusCode::TOO_MANY_REQUESTS,
             Json(json!({"code":"capacity"})),
@@ -77,8 +77,8 @@ async fn metrics(State(app): State<App>, headers: axum::http::HeaderMap) -> Resp
     let count: usize = rooms.values().map(|r| r.members.len()).sum();
     let links: usize = rooms.values().map(Room::active_links).sum();
     format!(
-        "rtc_rooms {}\nrtc_members {count}\nrtc_sfu_links {links}\nrtc_session_resumes_total {}\nrtc_ingress_packets_total {}\nrtc_ingress_payload_bytes_total {}\nrtc_write_errors_total {}\n",
-        rooms.len(),
+        "rtc_pending_ws {}\nrtc_rooms {}\nrtc_members {count}\nrtc_sfu_links {links}\nrtc_session_resumes_total {}\nrtc_ingress_packets_total {}\nrtc_ingress_payload_bytes_total {}\nrtc_write_errors_total {}\n",
+        app.admission.pending(), rooms.len(),
         app.resumed.load(Relaxed),
         app.stats.packets.load(Relaxed),
         app.stats.bytes.load(Relaxed),
@@ -161,7 +161,17 @@ async fn main() -> anyhow::Result<()> {
         Ok("true") | Err(std::env::VarError::NotPresent) => false,
         _ => anyhow::bail!("RTC_ALLOW_P2P expects true or false"),
     };
+    let limits = signal::admission::Limits::load(|k| {
+        std::env::var_os(k).map(|v| v.to_string_lossy().into_owned())
+    })?;
+    let simulcast = match std::env::var("RTC_SIMULCAST").as_deref() {
+        Ok("true") => true,
+        Ok("false") | Err(std::env::VarError::NotPresent) => false,
+        _ => anyhow::bail!("RTC_SIMULCAST expects true or false"),
+    };
     let app = App {
+        simulcast,
+        admission: signal::admission::Admission::new(limits),
         disable_p2p,
         network: std::sync::Arc::new(network),
         create_key: key.map(std::sync::Arc::new),
@@ -174,7 +184,6 @@ async fn main() -> anyhow::Result<()> {
             rooms.lock().await.retain(|_, r| !r.expired());
         }
     });
-    let slots = std::sync::Arc::new(tokio::sync::Semaphore::new(64));
     let router = Router::new()
         .route(
             "/",
@@ -261,15 +270,20 @@ async fn main() -> anyhow::Result<()> {
         .route(
             "/ws/v1/signaling",
             get(
-                move |ws: WebSocketUpgrade, State(app): State<App>| async move {
-                    let Ok(permit) = slots.try_acquire_owned() else {
-                        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+                |ws: WebSocketUpgrade,
+                 State(app): State<App>,
+                 ConnectInfo(addr): ConnectInfo<std::net::SocketAddr>| async move {
+                    let pending = match app.admission.begin(addr.ip()) {
+                        Ok(slot) => slot,
+                        Err(signal::admission::Refusal::Source) => {
+                            return StatusCode::TOO_MANY_REQUESTS.into_response();
+                        }
+                        Err(signal::admission::Refusal::Capacity) => {
+                            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+                        }
                     };
                     ws.max_message_size(65536).max_frame_size(65536).on_upgrade(
-                        move |socket| async move {
-                            let _permit = permit;
-                            signal::handle(socket, app).await
-                        },
+                        move |socket| async move { signal::handle(socket, app, pending).await },
                     )
                 },
             ),
@@ -287,12 +301,16 @@ async fn main() -> anyhow::Result<()> {
         listener.set_nonblocking(true)?;
         println!("Avatar · {o}");
         axum_server::from_tcp_rustls(listener, config)?
-            .serve(router.into_make_service())
+            .serve(router.into_make_service_with_connect_info::<std::net::SocketAddr>())
             .await?;
     } else {
         let listener = tokio::net::TcpListener::bind((bind, port)).await?;
         println!("Avatar · http://localhost:{port}");
-        axum::serve(listener, router).await?;
+        axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await?;
     }
     Ok(())
 }

@@ -79,6 +79,7 @@ const invited = !!location.hash.slice(1)
           </span>
         </label>
         <p id="hint"></p>
+        <small id="mediaTrust"></small>
         <div id="auth" hidden>
           <label for="key" data-en="Room creation key">کلید ساخت اتاق</label
           ><input id="key" type="password" dir="ltr" autocomplete="off" />

@@ -1,12 +1,14 @@
 # Avatar
 
-**Self-hosted video calls, group meetings and live classes in Rust and WebRTC.**
+**Lightweight Persian-first classes and meetings for unreliable connections, built with Rust and WebRTC.**
 
 [Download Avatar](https://github.com/yoosefap/avatar/releases/latest) · [First call](docs/tutorials/first-call.md) · [Host a class](docs/tutorials/classroom.md) · [Documentation](docs/index.md) · [Troubleshooting](docs/tutorials/troubleshooting.md)
 
 One server executable includes the English and Persian Vue client, room controls and a selective forwarding unit (SFU). Two people can talk directly. In an automatic meeting, a third participant triggers a move to the SFU. Guests join in a browser. The running server needs no database, Node runtime or hosted conferencing engine.
 
-**0.11.0 is a controlled pilot.** Use it with trusted participants. Rooms are temporary, names are self-reported and an invitation grants access. Review the [security boundaries](docs/security/threats.md) before opening access beyond your computer.
+**0.12.0 is a controlled pilot on the main branch.** The 0.11.0 downloads predate the new features below. Use Avatar with trusted participants. Rooms are temporary, names are self-reported and an invitation grants access. The SFU can access media. Review the [security boundaries](docs/security/threats.md) before opening access beyond your computer.
+
+For a class on a constrained link, start with the [teacher walkthrough](docs/tutorials/classroom.md). Keep most participants listening, grant the floor as needed and try **Save data** before turning off video. Operators can tune [pending sockets and sessions per IP](docs/deployment/internet.md#admission-limits) and opt into [two-layer VP8 simulcast](docs/adr/0031-two-video-layers.md) with `RTC_SIMULCAST=true`. Leave it off until you have tested the extra encoding load on your presenters' devices.
 
 ![English Avatar lobby with the meeting mode selector, optional audio protection and local preview](docs/images/lobby.png)
 
@@ -68,7 +70,7 @@ In class a student raises a hand and the teacher grants publication. The student
 ## During a call
 
 - **Devices and layout.** Switch microphones or cameras, focus a tile, open chat or use fullscreen where available. In SFU meetings automatic selection normally keeps up to three remote videos after settling. **Audio only** hides one participant's video locally.
-- **Weak connections.** Try **Save data** first. **Prioritize audio** pauses video and can leave the camera open. Return to **Automatic** for gradual recovery. Before creating a direct or automatic room with spare bandwidth, choose **Protect direct audio from packet loss** to prefer redundant Opus. Extra copies use more data. See [measured trade-offs](docs/roadmap/handoff.md).
+- **Weak connections.** Try **Save data** first. **Prioritize audio** pauses video and can leave the camera open. Return to **Automatic** for gradual recovery. Before creating a direct or automatic room with spare bandwidth, choose **Protect direct audio from packet loss** to prefer redundant Opus. Extra copies use more data. See [measured trade-offs](docs/roadmap/phase13.md#paired-speech-trial).
 - **Recovery.** Keep the tab visible. The server holds a resumable seat for 25 seconds after detecting transport loss. Use **Reconnect media** if playback stalls. On a small screen, look under **Call settings**.
 - **Presenting and recording.** Share a window in place of the camera. System audio is excluded. The host can request local recording with everyone's consent. The client targets 15 minutes or 240 MiB per recording. [Practice the workflow](docs/tutorials/classroom.md#record-a-short-session).
 - **Moderation.** Use **Lock room** before **Remove** to prevent a fresh join with the same link. **Leave** exits your session. **End for all** invalidates the invite.
@@ -87,7 +89,7 @@ cargo run --release --locked --bin avatar-server
 
 With Docker running and a release build available, use `npm run coturn:serve`. After the relay and recovery checks pass, open [the local trial](http://127.0.0.1:18785) in two browsers on this computer and choose Direct. Stop with Ctrl+C or `docker stop` followed by the printed container name. For unattended runs use `npm run coturn` and `npm run coturn:tcp` separately.
 
-The script uses a temporary secret, time-limited credentials and a restricted relay destination. Docker publishes port 13479 on loopback. For UDP a bounded forwarder accepts only this host's private IPv4 source on an ephemeral port. Set `AVATAR_TEST_IP` to select the interface. The UDP test clears forwarding mappings and interrupts signaling. Both browser tests check resumption, audio packets, jitter buffer output and decoded video. A phone on a different network cannot reach this local fixture. Follow the [handover procedure](docs/testing/handover.md) for a routable, authenticated relay.
+The script uses a temporary secret, time-limited credentials and a restricted relay destination. Docker allocates a free loopback port per run. The browser trial uses local HTTP port 18785. For UDP a bounded forwarder accepts only this host's private IPv4 source on an ephemeral port. Set `AVATAR_TEST_IP` to select the interface. The UDP test clears forwarding mappings and interrupts signaling. Both browser tests check resumption, audio packets, jitter buffer output and decoded video. A phone on a different network cannot reach this local fixture. Follow the [handover procedure](docs/testing/handover.md) for a routable, authenticated relay.
 
 ## Develop and verify
 
@@ -112,6 +114,7 @@ node tests/turn.mjs --release --audio
 node tests/turn.mjs --release --audio --severe
 node scripts/run-test.mjs --release
 node scripts/run-test.mjs --release --hybrid
+node scripts/run-test.mjs --release --simulcast
 node scripts/run-test.mjs --release --scale
 node scripts/run-test.mjs --release --scale --seats=16
 $env:BROWSER='msedge'
@@ -125,8 +128,10 @@ On Windows with an installed speech voice, run `./tests/audio-speech.ps1` for th
 
 ## Documentation and project status
 
+- [Two-phone field test](docs/testing/handover.md#two-phone-trial-in-iran) · [0.11 speech measurements](docs/roadmap/phase13.md#paired-speech-trial) · [WebRTC migration plan](docs/roadmap/webrtc-020.md)
+
 - [Documentation index](docs/index.md) · [Configuration reference](docs/deployment/internet.md#start-the-server) · [Client message schema](docs/protocols/client.schema.json) · [Security boundaries](docs/security/threats.md)
 - [Latest experiments and limitations](docs/roadmap/handoff.md) · [Roadmap](docs/roadmap/roadmap.md) · [Design decisions](docs/adr/README.md) · [Research](docs/research/README.md)
 - [Release process](docs/adr/0028-release-packaging.md) · [Checks](https://github.com/yoosefap/avatar/actions/workflows/check.yml) · [Release builds](https://github.com/yoosefap/avatar/actions/workflows/release.yml)
 
-The repository has no selected license for Avatar itself. [Dependency notices](THIRD_PARTY_NOTICES.md) and [web licenses](docs/web-licenses.txt) cover third-party components. Review them before redistribution.
+Avatar is licensed under the [Apache License 2.0](LICENSE). [Dependency notices](THIRD_PARTY_NOTICES.md) and [web licenses](docs/web-licenses.txt) cover third-party components. Review them before redistribution.

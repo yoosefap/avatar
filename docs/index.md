@@ -13,6 +13,8 @@
 
 ## Deployment and operations
 
+Start with [admission limits](deployment/internet.md#admission-limits) for shared school networks. Review the [license](adr/0029-project-license.md), [WebSocket quotas](adr/0030-signaling-admission.md) and [optional simulcast](adr/0031-two-video-layers.md) for the 0.12 source build.
+
 - [Release guide](deployment/release.md) covers native servers, checksums and the web bundle.
 - [Trusted LAN](deployment/lan.md) covers HTTPS, adapters, ports and devices on one subnet.
 - [Internet and TURN](deployment/internet.md) includes the [environment settings](deployment/internet.md#start-the-server), [monitoring counters](deployment/internet.md#monitor-and-restrict-access) and [restricted Coturn example](../configs/coturn.conf.example).
@@ -28,7 +30,8 @@
 
 | Question | Procedure | Evidence |
 | --- | --- | --- |
-| Does audio survive deliberate loss? | [Network lab](testing/network.md) | [Speech trials](roadmap/handoff.md#paired-speech-trial) and [synthetic counters](../experiments/results/audio-0.11.0.json) |
+| Does audio survive deliberate loss? | [Network lab](testing/network.md) | [Speech trials](roadmap/phase13.md#paired-speech-trial) and [synthetic counters](../experiments/results/audio-0.11.0.json) |
+| Can two mobile participants use an Internet relay? | [Iran phone trial](testing/handover.md#two-phone-trial-in-iran) | Pending access to two devices and an authorized public relay. |
 | Did both people receive media? | [Two-device reports](testing/field.md) | Pair the local reports with the offline comparator and listening notes. |
 | Did a phone recover after switching networks? | [Handover](testing/handover.md) | Record actual network transitions, both directions and any gaps. |
 | Did the browser interoperate with the Rust endpoint? | [Early experiment](roadmap/local-baseline.md) | [Echo observations](../experiments/results/echo.md) |
@@ -44,4 +47,5 @@ Historical reports describe the builds available at the time. For current setup 
 | [0.1](roadmap/local-baseline.md) · [0.2](roadmap/phase3.md) · [0.3](roadmap/phase4.md) | Early probes, local SFU and hybrid calls |
 | [0.4](roadmap/phase5.md) · [0.5](roadmap/phase6.md) · [0.6](roadmap/phase7.md) | Field validation, TURN and browser client |
 | [0.7](roadmap/phase8.md) · [0.8](roadmap/phase9.md) · [0.9](roadmap/phase10.md) | UDP recovery, network changes, packet loss and classroom scaling |
-| [0.10.0](roadmap/phase11.md) · [0.10.1](roadmap/phase12.md) · [0.11.0](roadmap/handoff.md) | Audio budgets, speech repair and cross-platform packages |
+| [0.10.0](roadmap/phase11.md) · [0.10.1](roadmap/phase12.md) · [0.11.0](roadmap/phase13.md) | Audio budgets, speech repair and cross-platform packages |
+| [0.12.0](roadmap/handoff.md) | Admission, browser modules, simulcast and [WebRTC migration gates](roadmap/webrtc-020.md) |

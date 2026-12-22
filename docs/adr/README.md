@@ -30,3 +30,9 @@
 [0027 · Optional redundant Opus and shorter playout hints](0027-direct-redundancy.md)
 
 [0028 · Native server archives and shared WebRTC client](0028-release-packaging.md)
+
+[0029 · Project license](0029-project-license.md)
+
+[0030 · Signaling admission](0030-signaling-admission.md)
+
+[0031 · Two video layers](0031-two-video-layers.md)

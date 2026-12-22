@@ -6,7 +6,7 @@ Build the current web client, release server and debug relay as in the README. R
 
 Each 25-second impairment follows seven clean seconds. Wait another 150 ms for counters. Drop one of every eight audio packets, then one of every four, then adjacent pairs at positions eight and one across eight-packet windows. Counters restart for each phase. Record offered bytes including IPv4 and UDP, exact drops, emitted samples, loss, concealment, discards and mean jitter buffer residence. RED can increase both offered traffic and the discard counter even when audio is recovered. Keep the receiver's discarded packet count separate from proxy drops.
 
-To compare a trusted older executable or run with the preference off, set `AVATAR_TEST_SERVER` to the executable and run `node tests/turn.mjs --release --audio --severe --baseline` with the same `AVATAR_TEST_WAV`. This disables the checkbox and RED checks. Clear both variables before the standard suite. See the [decision](../adr/0027-direct-redundancy.md) and [current results](../roadmap/handoff.md).
+To compare a trusted older executable or run with the preference off, set `AVATAR_TEST_SERVER` to the executable and run `node tests/turn.mjs --release --audio --severe --baseline` with the same `AVATAR_TEST_WAV`. This disables the checkbox and RED checks. Clear both variables before the standard suite. See the [decision](../adr/0027-direct-redundancy.md) and [0.11 results](../roadmap/phase13.md#paired-speech-trial).
 
 ## Ordinary audio regression
 
