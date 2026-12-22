@@ -2,10 +2,103 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   classify,
+  directAudioProbe,
+  applySender,
   measure,
   nextLevel,
   tunePlayout,
 } from '../apps/web/quality.js'
+
+test('a direct audio probe keeps the same sender and restores the cap on expiry', async () => {
+  const caps = []
+  const audio = {
+    track: {},
+    getParameters: () => ({ encodings: [{}] }),
+    setParameters: async (p) => caps.push(p.encodings[0].maxBitrate),
+  }
+  const link = { senders: { audio, video: {} } }
+  await applySender(link, 3, false)
+  const now = performance.now()
+  link.audioCapSince = now - 3000
+  directAudioProbe(
+    link,
+    {
+      audioHeadroom: true,
+      freshAudio: true,
+      reportMs: 2500,
+      audioLoss: 0.11,
+      audioJitter: 0.01,
+    },
+    now,
+  )
+  await applySender(link, 3, false)
+  directAudioProbe(link, { audioHeadroom: true }, now + 9000)
+  await applySender(link, 3, false)
+  assert.deepEqual(caps, [16000, 24000, 16000])
+})
+
+test('direct speech headroom needs a fresh, sustained audio report and expires', () => {
+  const link = { audioCap: 16000, audioCapSince: 0, applied: 3 }
+  function report(timestamp, now, loss, bitrate = 500000, pair = 'p') {
+    const stats = new Map([
+      ['t', { type: 'transport', selectedCandidatePairId: pair }],
+      [pair, { currentRoundTripTime: 0.06, availableOutgoingBitrate: bitrate }],
+      [
+        'a',
+        {
+          type: 'remote-inbound-rtp',
+          kind: 'audio',
+          id: 'a',
+          timestamp,
+          fractionLost: loss,
+          jitter: 0.004,
+        },
+      ],
+    ])
+    directAudioProbe(link, measure(link, stats, true), now)
+  }
+  report(1000, 1000, 0.12)
+  report(1800, 1800, 0.12)
+  report(4000, 4000, 0.12, 60000)
+  assert(!link.repairUntil)
+  report(7000, 7000, 0.12)
+  assert.equal(link.repairUntil, 15500)
+  report(7000, 9000, 0.12)
+  assert.equal(link.repairUntil, 15500)
+  report(7000, 15500, 0.12)
+  assert.equal(link.repairUntil, 0)
+  report(17000, 17000, 0.12)
+  assert.equal(link.repairUntil, 0)
+  report(48000, 48000, 0.12)
+  report(50000, 50000, 0.12)
+  assert(link.repairUntil > 50000)
+  report(52000, 52000, 0.12, 500000, 'new')
+  assert.equal(link.repairUntil, 0)
+})
+
+test('direct probes back off on rising loss, jitter and capacity pressure', () => {
+  const good = {
+    audioHeadroom: true,
+    freshAudio: true,
+    reportMs: 2500,
+    audioLoss: 0.12,
+    audioJitter: 0.002,
+  }
+  for (const stop of [
+    { audioLoss: 0.16 },
+    { audioJitter: 0.05 },
+    { audioLoss: 0.05 },
+    { audioHeadroom: false },
+  ]) {
+    const link = { audioCap: 16000, audioCapSince: 0 }
+    directAudioProbe(link, good, 5000)
+    assert(link.repairUntil > 5000)
+    directAudioProbe(link, { ...good, ...stop }, 7500)
+    assert.equal(link.repairUntil, 0)
+    directAudioProbe(link, good, 10000)
+    assert.equal(link.repairUntil, 0)
+  }
+})
 
 test('audio playout isolates late packets, loss, resets and path changes', () => {
   const changes = []

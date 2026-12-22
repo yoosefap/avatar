@@ -12,6 +12,7 @@ let resumeToken,
 import {
   measure,
   tunePlayout,
+  directAudioProbe,
   applySender,
   applyDirectBudget,
   nextLevel,
@@ -1175,6 +1176,7 @@ export function startSession() {
       const down = measure((current.down ??= {}), stats, false)
       tunePlayout(current, down)
       const up = measure(current, stats, true)
+      directAudioProbe(current, up, performance.now())
       rtt = up.rtt
       relay = up.relay
       loss = Math.max(up.loss, down.loss)

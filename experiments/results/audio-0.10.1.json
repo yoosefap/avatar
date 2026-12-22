@@ -1,0 +1,342 @@
+{
+  "date": "2026-12-22",
+  "platform": "Windows x64, Chrome 159.0.8154.110, Node 24.11.0",
+  "conditions": "Two synthetic Chrome contexts per topology, manual audio priority, forced local TURN over UDP. Seven clean seconds before each intervention. Browser counters include 150 ms drain. Default phases last 12 seconds. Sustained P2P phases last 45 seconds.",
+  "units": "Offered, dropped and delayed are proxy datagrams in both directions. Each array lists receiver A then B. FEC is the browser counter delta or zero if absent.",
+  "speech": {
+    "0.9.0": [
+      {
+        "mode": "p2p",
+        "phase": "limited",
+        "offered": 1201,
+        "dropped": 165,
+        "delayed": 0,
+        "discarded": [0, 0],
+        "fec": [95, 198],
+        "concealedPct": [9.03, 5.64],
+        "bufferMs": [26, 30]
+      },
+      {
+        "mode": "p2p",
+        "phase": "isolated",
+        "offered": 1200,
+        "dropped": 150,
+        "delayed": 0,
+        "discarded": [0, 0],
+        "fec": [371, 276],
+        "concealedPct": [2.81, 4.8],
+        "bufferMs": [34, 35]
+      },
+      {
+        "mode": "p2p",
+        "phase": "late",
+        "offered": 1200,
+        "dropped": 0,
+        "delayed": 240,
+        "discarded": [78, 31],
+        "fec": [234, 0],
+        "concealedPct": [4.54, 4.76],
+        "bufferMs": [53, 73]
+      },
+      {
+        "mode": "sfu",
+        "phase": "limited",
+        "offered": 1200,
+        "dropped": 60,
+        "delayed": 0,
+        "discarded": [0, 0],
+        "fec": [0, 0],
+        "concealedPct": [4.88, 4.97],
+        "bufferMs": [27, 26]
+      },
+      {
+        "mode": "sfu",
+        "phase": "isolated",
+        "offered": 1200,
+        "dropped": 150,
+        "delayed": 0,
+        "discarded": [0, 0],
+        "fec": [0, 0],
+        "concealedPct": [10.85, 11.18],
+        "bufferMs": [17, 18]
+      },
+      {
+        "mode": "sfu",
+        "phase": "late",
+        "offered": 1200,
+        "dropped": 0,
+        "delayed": 240,
+        "discarded": [49, 43],
+        "fec": [0, 0],
+        "concealedPct": [7.87, 7.03],
+        "bufferMs": [62, 63]
+      }
+    ],
+    "0.10.0": [
+      {
+        "mode": "p2p",
+        "phase": "limited",
+        "offered": 1200,
+        "dropped": 50,
+        "delayed": 0,
+        "discarded": [0, 0],
+        "fec": [0, 0],
+        "concealedPct": [4.06, 4.21],
+        "bufferMs": [43, 44]
+      },
+      {
+        "mode": "p2p",
+        "phase": "isolated",
+        "offered": 1200,
+        "dropped": 150,
+        "delayed": 0,
+        "discarded": [0, 0],
+        "fec": [0, 0],
+        "concealedPct": [11.22, 10.93],
+        "bufferMs": [52, 57]
+      },
+      {
+        "mode": "p2p",
+        "phase": "late",
+        "offered": 1200,
+        "dropped": 0,
+        "delayed": 240,
+        "discarded": [17, 19],
+        "fec": [0, 0],
+        "concealedPct": [2.89, 3],
+        "bufferMs": [78, 76]
+      },
+      {
+        "mode": "sfu",
+        "phase": "limited",
+        "offered": 1200,
+        "dropped": 0,
+        "delayed": 0,
+        "discarded": [0, 0],
+        "fec": [0, 0],
+        "concealedPct": [0, 0],
+        "bufferMs": [20, 20]
+      },
+      {
+        "mode": "sfu",
+        "phase": "isolated",
+        "offered": 1200,
+        "dropped": 150,
+        "delayed": 0,
+        "discarded": [0, 0],
+        "fec": [0, 0],
+        "concealedPct": [10.35, 11.08],
+        "bufferMs": [45, 50]
+      },
+      {
+        "mode": "sfu",
+        "phase": "late",
+        "offered": 1200,
+        "dropped": 0,
+        "delayed": 240,
+        "discarded": [15, 13],
+        "fec": [0, 0],
+        "concealedPct": [2.75, 2.18],
+        "bufferMs": [69, 79]
+      }
+    ],
+    "0.10.1": [
+      {
+        "mode": "p2p",
+        "phase": "limited",
+        "offered": 1200,
+        "dropped": 56,
+        "delayed": 0,
+        "discarded": [0, 0],
+        "fec": [0, 0],
+        "concealedPct": [4.09, 5.13],
+        "bufferMs": [75, 71]
+      },
+      {
+        "mode": "p2p",
+        "phase": "isolated",
+        "offered": 1201,
+        "dropped": 150,
+        "delayed": 0,
+        "discarded": [0, 0],
+        "fec": [0, 91],
+        "concealedPct": [10.95, 8.88],
+        "bufferMs": [51, 48]
+      },
+      {
+        "mode": "p2p",
+        "phase": "late",
+        "offered": 1200,
+        "dropped": 0,
+        "delayed": 240,
+        "discarded": [15, 15],
+        "fec": [0, 28],
+        "concealedPct": [2.49, 1.64],
+        "bufferMs": [77, 71]
+      },
+      {
+        "mode": "sfu",
+        "phase": "limited",
+        "offered": 1200,
+        "dropped": 0,
+        "delayed": 0,
+        "discarded": [0, 0],
+        "fec": [0, 0],
+        "concealedPct": [0, 0],
+        "bufferMs": [30, 20]
+      },
+      {
+        "mode": "sfu",
+        "phase": "isolated",
+        "offered": 1200,
+        "dropped": 150,
+        "delayed": 0,
+        "discarded": [0, 0],
+        "fec": [0, 0],
+        "concealedPct": [11.22, 10.93],
+        "bufferMs": [50, 46]
+      },
+      {
+        "mode": "sfu",
+        "phase": "late",
+        "offered": 1200,
+        "dropped": 0,
+        "delayed": 240,
+        "discarded": [12, 17],
+        "fec": [0, 0],
+        "concealedPct": [2.29, 2.88],
+        "bufferMs": [88, 79]
+      }
+    ]
+  },
+  "standardSource_0_10_1": [
+    {
+      "mode": "p2p",
+      "phase": "limited",
+      "offered": 1200,
+      "dropped": 24,
+      "delayed": 0,
+      "discarded": [0, 0],
+      "fec": [0, 0],
+      "concealedPct": [1.38, 2.39],
+      "bufferMs": [24, 23]
+    },
+    {
+      "mode": "p2p",
+      "phase": "isolated",
+      "offered": 1200,
+      "dropped": 150,
+      "delayed": 0,
+      "discarded": [0, 0],
+      "fec": [0, 0],
+      "concealedPct": [9.87, 10.36],
+      "bufferMs": [35, 37]
+    },
+    {
+      "mode": "p2p",
+      "phase": "late",
+      "offered": 1200,
+      "dropped": 0,
+      "delayed": 240,
+      "discarded": [13, 15],
+      "fec": [0, 6],
+      "concealedPct": [2.26, 2.54],
+      "bufferMs": [69, 69]
+    },
+    {
+      "mode": "sfu",
+      "phase": "limited",
+      "offered": 1200,
+      "dropped": 0,
+      "delayed": 0,
+      "discarded": [0, 0],
+      "fec": [0, 0],
+      "concealedPct": [0, 0],
+      "bufferMs": [30, 30]
+    },
+    {
+      "mode": "sfu",
+      "phase": "isolated",
+      "offered": 1200,
+      "dropped": 150,
+      "delayed": 0,
+      "discarded": [0, 0],
+      "fec": [0, 0],
+      "concealedPct": [10.46, 10.55],
+      "bufferMs": [42, 47]
+    },
+    {
+      "mode": "sfu",
+      "phase": "late",
+      "offered": 1200,
+      "dropped": 0,
+      "delayed": 240,
+      "discarded": [12, 16],
+      "fec": [0, 0],
+      "concealedPct": [2.08, 2.7],
+      "bufferMs": [79, 78]
+    }
+  ],
+  "sustainedP2pSpeech": {
+    "0.9.0": [
+      {
+        "phase": "limited",
+        "offered": 4500,
+        "dropped": 570,
+        "discarded": [0, 0],
+        "fec": [900, 1075],
+        "concealedPct": [3.76, 1.65],
+        "bufferMs": [30, 36]
+      },
+      {
+        "phase": "isolated",
+        "offered": 4500,
+        "dropped": 562,
+        "discarded": [0, 0],
+        "fec": [1306, 1300],
+        "concealedPct": [3.35, 3.06],
+        "bufferMs": [30, 33]
+      }
+    ],
+    "0.10.0": [
+      {
+        "phase": "limited",
+        "offered": 4500,
+        "dropped": 211,
+        "discarded": [0, 0],
+        "fec": [0, 0],
+        "concealedPct": [4.54, 4.7],
+        "bufferMs": [59, 60]
+      },
+      {
+        "phase": "isolated",
+        "offered": 4500,
+        "dropped": 562,
+        "discarded": [0, 0],
+        "fec": [0, 0],
+        "concealedPct": [11.29, 11.07],
+        "bufferMs": [54, 55]
+      }
+    ],
+    "0.10.1": [
+      {
+        "phase": "limited",
+        "offered": 4500,
+        "dropped": 211,
+        "discarded": [0, 0],
+        "fec": [0, 0],
+        "concealedPct": [4.45, 4.71],
+        "bufferMs": [57, 61]
+      },
+      {
+        "phase": "isolated",
+        "offered": 4500,
+        "dropped": 562,
+        "discarded": [0, 0],
+        "fec": [1109, 1035],
+        "concealedPct": [4.25, 4.71],
+        "bufferMs": [53, 53]
+      }
+    ]
+  }
+}

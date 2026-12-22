@@ -5,6 +5,7 @@ import { audioExperiment, audioFilter } from './audio.mjs'
 import { chromium } from 'playwright-core'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { spawn } from 'node:child_process'
 import { networkInterfaces } from 'node:os'
 import { createSocket } from 'node:dgram'
@@ -168,6 +169,12 @@ try {
     channel: process.env.BROWSER || 'chrome',
     args: [
       '--use-fake-device-for-media-stream',
+      ...(process.argv.includes('--audio') && process.env.AVATAR_TEST_WAV
+        ? [
+            '--use-file-for-fake-audio-capture=' +
+              resolve(process.env.AVATAR_TEST_WAV),
+          ]
+        : []),
       '--use-fake-ui-for-media-stream',
       '--autoplay-policy=no-user-gesture-required',
     ],

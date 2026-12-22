@@ -20,9 +20,23 @@ Each phase has seven seconds of unshaped traffic before a 12-second impairment. 
 
 Every phase checks two paths carrying over 250 audio datagrams each, received packets and jitter buffer output. On the current release, the limited test requires fewer than 8% proxy drops on each path. The isolated test also requires reported loss and an active 60 or 100 ms playout request. This is a regression threshold for a particular artificial signal. No video, background traffic, control traffic or OS-wide bandwidth shaping is charged to that budget.
 
-To compare an older build, keep its executable outside the release target and set `AVATAR_TEST_SERVER` to that trusted executable for one run. This skips the two new policy assertions while retaining route, impairment and counter checks. Clear it before running the release suite. The [paired observations](../../experiments/results/audio-0.10.json) and [handoff](../roadmap/handoff.md) distinguish raw loss, browser discard and reconstructed samples.
+To compare an older build, keep its executable outside the release target and set `AVATAR_TEST_SERVER` to that trusted executable for one run. This skips the two new policy assertions while retaining route, impairment and counter checks. Clear it before running the release suite. The [paired observations](../../experiments/results/audio-0.10.json) and [0.10.0 report](../roadmap/phase11.md) distinguish raw loss, browser discard and reconstructed samples.
 
-The remaining sections describe the combined audio/video test and historical measurements. See [0025](../adr/0025-audio-playout.md) for current audio thresholds.
+## Synthetic speech on Windows
+
+The default Chromium source can conceal a regression that only appears with speech-like input. On Windows with PowerShell 7, System.Speech and an installed voice, run the same phases with a locally generated speech loop. The script generates a temporary 48 kHz mono PCM WAV in `.lab`, passes the path to the fake capture device and cleans up the file on exit. No microphone or external speech service is involved.
+
+```powershell
+./tests/audio-speech.ps1
+```
+
+Use `./tests/audio-speech.ps1 -Sustained` to observe more RTCP report cycles. This runs P2P only, first with a 40 kbit/s budget and then with every eighth packet removed. Both interventions last 45 seconds. Warm-up and drain are unchanged. Compare runs of the same duration. The shorter trial includes proportionally more time waiting for the first useful feedback report.
+
+For a different synthetic signal, set `AVATAR_TEST_WAV` to an absolute path to a compatible WAV and run `node tests/turn.mjs --release --audio`. Remove the variable afterwards. Use non-sensitive synthetic material. Both browser contexts use this input. The voice, timing, browser and preceding packet history can change encoder behavior. Record those conditions with the results. The 8% congestion threshold was chosen for the standard fixture and can fail with a different source.
+
+The browser's FEC counter describes packets reported as carrying protection. It cannot tell how many words listeners understood or how many audio samples were recovered. An unavailable FEC counter also appears as zero in the fixture. Compare concealment with the receiver's discarded packet count, buffer delay and the proxy's independent drop totals. See the [latest handoff](../roadmap/handoff.md) and [direct bitrate policy](../adr/0026-direct-audio-repair.md).
+
+The remaining sections describe the combined audio/video test and historical measurements. See [0025](../adr/0025-audio-playout.md) for the playout thresholds.
 
 ## 0.9 regression checks
 

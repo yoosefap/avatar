@@ -24,3 +24,5 @@
 [0024 · Bounded subscriptions and recovery](0024-selective-subscriptions.md)
 
 [0025 · Audio bitrate and receiver playout](0025-audio-playout.md)
+
+[0026 · Direct audio bitrate during sustained loss](0026-direct-audio-repair.md)

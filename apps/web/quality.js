@@ -106,6 +106,11 @@ export function measure(link, stats, up) {
         (id) => stats.get(id)?.candidateType === 'relay',
       )
       sample.rtt = pair.currentRoundTripTime || 0
+      if (up)
+        sample.audioHeadroom =
+          Number.isFinite(pair.currentRoundTripTime) &&
+          pair.currentRoundTripTime < 0.26 &&
+          pair.availableOutgoingBitrate >= 115000
       if (up && link.applied !== 3 && pair.availableOutgoingBitrate > 0)
         sample.available = pair.availableOutgoingBitrate
     }
@@ -123,8 +128,12 @@ export function measure(link, stats, up) {
         s.kind === 'audio' &&
         s.timestamp > previous?.timestamp &&
         Number.isFinite(s.fractionLost)
-      )
+      ) {
         sample.freshAudio = true
+        sample.audioLoss = s.fractionLost
+        sample.audioJitter = s.jitter
+        sample.reportMs = s.timestamp - previous.timestamp
+      }
       sample.loss = Math.max(sample.loss, s.fractionLost || 0)
       sample.jitter = Math.max(sample.jitter, s.jitter || 0)
     }
@@ -215,6 +224,43 @@ export function tunePlayout(link, sample) {
   }
 }
 
+// In a direct call the peer's RTCP reports describe our audio. With stable
+// moderate loss even at 16 kbit/s, leave room for the Opus encoder to use
+// in-band FEC. The browser still controls the actual rate and redundancy.
+export function directAudioProbe(link, sample, now) {
+  const active = !!link.repairUntil
+  const loss = sample.audioLoss
+  const moderate = sample.audioJitter < 0.03 && loss >= 0.09 && loss < 0.18
+  const backOff =
+    active && (now >= link.repairUntil || loss > link.repairLoss + 0.03)
+  if (
+    sample.moved ||
+    !sample.audioHeadroom ||
+    (sample.freshAudio && !moderate) ||
+    backOff
+  ) {
+    if (active) link.repairAfter = now + 30000
+    link.repairUntil = 0
+    return
+  }
+  // Repeated snapshots of the same RTCP report cannot extend a probe.
+  if (
+    !sample.freshAudio ||
+    !(sample.reportMs >= 1500 && sample.reportMs <= 8500)
+  )
+    return
+  if (!active) {
+    if (
+      link.audioCap !== 16000 ||
+      link.repairAfter > now ||
+      !(now - link.audioCapSince >= sample.reportMs)
+    )
+      return
+    link.repairLoss = loss
+  }
+  link.repairUntil = now + 8500
+}
+
 // The stats timer and a peer's receive_limit can arrive while setParameters
 // is outstanding. Serialize encoder changes and keep only the latest budget.
 export async function applyDirectBudget(link, manual, display) {
@@ -240,8 +286,10 @@ export async function applyDirectBudget(link, manual, display) {
 
 export async function applySender(link, level, display) {
   const audio = link.senders.audio
+  if (level !== 3) link.repairUntil = 0
   // Preserve the negotiated audio transport. Cap Opus before reducing video.
-  const cap = [48000, 40000, 24000, 16000][level]
+  const audioFirst = link.repairUntil > performance.now() ? 24000 : 16000
+  const cap = [48000, 40000, 24000, audioFirst][level]
   if (audio?.track && link.audioCap !== cap) {
     try {
       const params = audio.getParameters()
@@ -250,6 +298,7 @@ export async function applySender(link, level, display) {
         params.encodings[0].priority = 'high'
         await audio.setParameters(params)
         link.audioCap = cap
+        link.audioCapSince = performance.now()
       }
     } catch {
       // Some engines do not allow audio overrides. Keep adapting video.

@@ -94,7 +94,14 @@ async function counters(page) {
 }
 
 export async function audioExperiment(open, base, filter, sample) {
-  for (const mode of ['p2p', 'sfu']) {
+  // The local relay expires after 180 s. Keep the longer RTCP observation
+  // focused on the direct sender, with the same warm-up and drain windows.
+  const sustained = process.argv.includes('--sustained')
+  const phases = sustained
+    ? ['limited', 'isolated']
+    : ['limited', 'isolated', 'late']
+  const duration = sustained ? 45000 : 12000
+  for (const mode of sustained ? ['p2p'] : ['p2p', 'sfu']) {
     const first = await open(base, 'A', mode)
     const pair = [first, await open(first.url(), 'B')]
     for (const p of pair) await p.selectOption('#budget', '3')
@@ -103,7 +110,7 @@ export async function audioExperiment(open, base, filter, sample) {
       await wait(500)
       if ((await read()).every((r) => r?.received > 100)) break
     }
-    for (const phase of ['limited', 'isolated', 'late']) {
+    for (const phase of phases) {
       await wait(7000)
       for (const p of pair)
         assert.equal(
@@ -115,7 +122,7 @@ export async function audioExperiment(open, base, filter, sample) {
         phase,
         start.flatMap((s) => s.payloads),
       )
-      await wait(12000)
+      await wait(duration)
       const paths = filter.stop()
       await wait(150)
       const end = await read()
@@ -133,10 +140,10 @@ export async function audioExperiment(open, base, filter, sample) {
           bufferMs: Math.round((1000 * d('delay')) / d('emitted')),
         }
       })
-      console.log(mode, phase, JSON.stringify({ paths, results }))
+      console.log(mode, phase, JSON.stringify({ duration, paths, results }))
       assert.equal(paths.length, 2)
       for (const path of paths) {
-        assert(path.count > 250)
+        assert(path.count > duration / 48)
         if (phase === 'isolated')
           assert.equal(path.dropped, Math.floor(path.count / 8))
         if (phase === 'limited' && !process.env.AVATAR_TEST_SERVER)
