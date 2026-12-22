@@ -42,9 +42,28 @@ try {
   console.log(b.version())
   for (const mode of ['p2p', 'auto']) {
     const before = await ingress()
-    const a = await join('A', base, false, mode === 'auto' ? null : mode)
+    const automatic = mode === 'auto'
+    const a = await join(
+      'A',
+      base,
+      false,
+      automatic ? null : mode,
+      false,
+      automatic,
+    )
     const g = await join('B', a.url())
     await direct([a, g])
+    for (const p of [a, g])
+      assert.equal(
+        await p.evaluate(() =>
+          peers[0]
+            .getReceivers()
+            .find((r) => r.track.kind === 'audio')
+            .getParameters()
+            .codecs[0].mimeType.toLowerCase(),
+        ),
+        automatic ? 'audio/red' : 'audio/opus',
+      )
     assert.equal(await ingress(), before)
     await route(a, 'P2P')
     console.log(mode, 'direct without SFU ingress OK')

@@ -19,6 +19,8 @@ struct Create {
     classroom: bool,
     #[serde(default)]
     mode: avatar_core::Mode,
+    #[serde(default, rename = "protectedAudio")]
+    protected_audio: bool,
 }
 fn authorized(app: &App, h: &axum::http::HeaderMap) -> bool {
     app.create_key.as_ref().is_none_or(|key| {
@@ -53,7 +55,7 @@ async fn create(
         )
             .into_response();
     }
-    let r = Room::with_mode(
+    let mut r = Room::with_mode(
         data.classroom,
         if app.disable_p2p {
             avatar_core::Mode::Sfu
@@ -61,7 +63,9 @@ async fn create(
             data.mode
         },
     );
-    let reply = json!({"room":room,"owner":r.owner,"mode":r.mode});
+    r.protected_audio = data.protected_audio && r.mode != avatar_core::Mode::Sfu;
+    let reply =
+        json!({"room":room,"owner":r.owner,"mode":r.mode,"protectedAudio":r.protected_audio});
     rooms.insert(room, r);
     Json(reply).into_response()
 }
@@ -209,6 +213,42 @@ async fn main() -> anyhow::Result<()> {
                 (
                     [(header::CONTENT_TYPE, "font/woff2")],
                     include_bytes!("../../web/dist/latin.woff2").as_slice(),
+                )
+            }),
+        )
+        .route(
+            "/manifest.webmanifest",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "application/manifest+json")],
+                    include_str!("../../web/dist/manifest.webmanifest"),
+                )
+            }),
+        )
+        .route(
+            "/avatar.svg",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "image/svg+xml")],
+                    include_str!("../../web/dist/avatar.svg"),
+                )
+            }),
+        )
+        .route(
+            "/avatar-192.png",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "image/png")],
+                    include_bytes!("../../web/dist/avatar-192.png").as_slice(),
+                )
+            }),
+        )
+        .route(
+            "/avatar-512.png",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "image/png")],
+                    include_bytes!("../../web/dist/avatar-512.png").as_slice(),
                 )
             }),
         )

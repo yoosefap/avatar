@@ -1,6 +1,14 @@
 # Avatar network lab
 
-## 0.10 audio regression
+## Severe direct loss
+
+Build the current web client, release server and debug relay as in the README. Run the default fixture with `node tests/turn.mjs --release --audio --severe`. On Windows use `./tests/audio-speech.ps1 -Severe` for offline synthesized speech. The protected room has two direct peers on a forced local TURN path with video paused. The test compares the first observed audio payload type in each direction with the RED mapping returned by both browsers. A receiver can still name Opus as its primary codec.
+
+Each 25-second impairment follows seven clean seconds. Wait another 150 ms for counters. Drop one of every eight audio packets, then one of every four, then adjacent pairs at positions eight and one across eight-packet windows. Counters restart for each phase. Record offered bytes including IPv4 and UDP, exact drops, emitted samples, loss, concealment, discards and mean jitter buffer residence. RED can increase both offered traffic and the discard counter even when audio is recovered. Keep the receiver's discarded packet count separate from proxy drops.
+
+To compare a trusted older executable or run with the preference off, set `AVATAR_TEST_SERVER` to the executable and run `node tests/turn.mjs --release --audio --severe --baseline` with the same `AVATAR_TEST_WAV`. This disables the checkbox and RED checks. Clear both variables before the standard suite. See the [decision](../adr/0027-direct-redundancy.md) and [current results](../roadmap/handoff.md).
+
+## Ordinary audio regression
 
 Use the [README build](../../README.md#develop-and-verify) with Chrome, Node 24, a private IPv4 interface and the relay example. Reserve TCP 8095, loopback UDP 13478 and UDP 46100–46163 on an isolated test computer. Set `AVATAR_TEST_IP` if several private adapters exist. Run one media probe at a time. The fixture has a 180-second lifetime per invocation.
 
@@ -18,7 +26,7 @@ Each phase has seven seconds of unshaped traffic before a 12-second impairment. 
 | isolated | Drop every eighth audio datagram independently per receiving path. | Compare concealment and buffer delay at the same induced drop rate. |
 | late | Hold every fifth audio datagram for 75 ms and then deliver it. | Compare browser discards with network loss and measure the delay tradeoff. |
 
-Every phase checks two paths carrying over 250 audio datagrams each, received packets and jitter buffer output. On the current release, the limited test requires fewer than 8% proxy drops on each path. The isolated test also requires reported loss and an active 60 or 100 ms playout request. This is a regression threshold for a particular artificial signal. No video, background traffic, control traffic or OS-wide bandwidth shaping is charged to that budget.
+Every phase checks two paths carrying over 250 audio datagrams each, received packets and jitter buffer output. On the current release, the limited test requires fewer than 8% proxy drops on each path. The isolated test also requires reported loss and an active 32 or 80 ms playout request for ordinary audio. This is a regression threshold for a particular artificial signal. No video, background traffic, control traffic or OS-wide bandwidth shaping is charged to that budget.
 
 To compare an older build, keep its executable outside the release target and set `AVATAR_TEST_SERVER` to that trusted executable for one run. This skips the two new policy assertions while retaining route, impairment and counter checks. Clear it before running the release suite. The [paired observations](../../experiments/results/audio-0.10.json) and [0.10.0 report](../roadmap/phase11.md) distinguish raw loss, browser discard and reconstructed samples.
 
@@ -36,7 +44,7 @@ For a different synthetic signal, set `AVATAR_TEST_WAV` to an absolute path to a
 
 The browser's FEC counter describes packets reported as carrying protection. It cannot tell how many words listeners understood or how many audio samples were recovered. An unavailable FEC counter also appears as zero in the fixture. Compare concealment with the receiver's discarded packet count, buffer delay and the proxy's independent drop totals. See the [latest handoff](../roadmap/handoff.md) and [direct bitrate policy](../adr/0026-direct-audio-repair.md).
 
-The remaining sections describe the combined audio/video test and historical measurements. See [0025](../adr/0025-audio-playout.md) for the playout thresholds.
+The remaining sections describe the combined audio/video test and historical measurements. See [0027](../adr/0027-direct-redundancy.md) for the current playout thresholds.
 
 ## 0.9 regression checks
 

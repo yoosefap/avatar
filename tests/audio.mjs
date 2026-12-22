@@ -57,7 +57,12 @@ export function audioFilter() {
           path.tokens -= size
           return false
         }
-      } else if (path.count % 8 !== 0) return false
+      } else if (
+        mode === 'burst'
+          ? path.count % 8 >= 2
+          : path.count % (mode === 'heavy' ? 4 : 8) !== 0
+      )
+        return false
       path.dropped++
       return true
     },
@@ -77,6 +82,10 @@ async function counters(page) {
           .map((c) => c.payloadType)
         return {
           payloads,
+          red: receiver
+            .getParameters()
+            .codecs.find((c) => c.mimeType.toLowerCase() === 'audio/red')
+            ?.payloadType,
           received: s.packetsReceived,
           lost: s.packetsLost,
           emitted: s.jitterBufferEmittedCount,
@@ -97,11 +106,14 @@ export async function audioExperiment(open, base, filter, sample) {
   // The local relay expires after 180 s. Keep the longer RTCP observation
   // focused on the direct sender, with the same warm-up and drain windows.
   const sustained = process.argv.includes('--sustained')
-  const phases = sustained
-    ? ['limited', 'isolated']
-    : ['limited', 'isolated', 'late']
-  const duration = sustained ? 45000 : 12000
-  for (const mode of sustained ? ['p2p'] : ['p2p', 'sfu']) {
+  const severe = process.argv.includes('--severe')
+  const phases = severe
+    ? ['isolated', 'heavy', 'burst']
+    : sustained
+      ? ['limited', 'isolated']
+      : ['limited', 'isolated', 'late']
+  const duration = severe ? 25000 : sustained ? 45000 : 12000
+  for (const mode of sustained || severe ? ['p2p'] : ['p2p', 'sfu']) {
     const first = await open(base, 'A', mode)
     const pair = [first, await open(first.url(), 'B')]
     for (const p of pair) await p.selectOption('#budget', '3')
@@ -146,15 +158,33 @@ export async function audioExperiment(open, base, filter, sample) {
         assert(path.count > duration / 48)
         if (phase === 'isolated')
           assert.equal(path.dropped, Math.floor(path.count / 8))
+        if (phase === 'heavy')
+          assert.equal(path.dropped, Math.floor(path.count / 4))
+        if (phase === 'burst')
+          assert.equal(
+            path.dropped,
+            Math.floor(path.count / 8) * 2 + Number(path.count % 8 > 0),
+          )
+        if (severe && !process.argv.includes('--baseline'))
+          assert(
+            start.every((s) => s.red === path.payload),
+            'expected negotiated RED on the wire',
+          )
         if (phase === 'limited' && !process.env.AVATAR_TEST_SERVER)
           assert(path.dropped / path.count < 0.08, 'excessive bottleneck drops')
         if (phase === 'late')
           assert.equal(path.delayed, Math.floor(path.count / 5))
       }
-      if (phase === 'isolated' && !process.env.AVATAR_TEST_SERVER)
+      if (
+        phase === 'isolated' &&
+        !process.env.AVATAR_TEST_SERVER &&
+        !process.argv.includes('--baseline')
+      )
         assert(
           results.every(
-            (r) => r.lost > 0 && (r.target === 60 || r.target === 100),
+            (r) =>
+              r.lost > 0 &&
+              (severe ? [0, 32, 80] : [32, 80]).includes(r.target),
           ),
         )
     }

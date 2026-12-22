@@ -20,7 +20,7 @@ const server = spawn('target/debug/avatar-server', [], {
     RTC_CERT: cert,
   },
 })
-const post = (o, token) =>
+const post = (o, token, body = {}) =>
   new Promise((resolve, reject) => {
     const req = https.request(
       origin + '/api/v1/rooms',
@@ -34,18 +34,39 @@ const post = (o, token) =>
         },
       },
       (res) => {
-        res.resume()
-        resolve(res.statusCode)
+        let text = ''
+        res.on('data', (chunk) => {
+          text += chunk
+        })
+        res.on('end', () =>
+          resolve(
+            res.statusCode === 200
+              ? JSON.parse(text).protectedAudio
+              : res.statusCode,
+          ),
+        )
       },
     )
     req.on('error', reject)
-    req.end('{}')
+    req.end(JSON.stringify(body))
   })
 try {
   await wait(1200)
   assert.equal(await post('https://invalid.example', key), 403)
   assert.equal(await post(origin, 'bad'), 401)
-  assert.equal(await post(origin, key), 200)
+  assert.equal(await post(origin, key), false)
+  assert.equal(
+    await post(origin, key, { mode: 'p2p', protectedAudio: true }),
+    true,
+  )
+  assert.equal(
+    await post(origin, key, { mode: 'auto', protectedAudio: true }),
+    true,
+  )
+  assert.equal(
+    await post(origin, key, { classroom: true, protectedAudio: true }),
+    false,
+  )
   console.log('TLS, origin and creator key OK')
 } finally {
   server.kill()

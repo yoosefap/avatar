@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { preferRed } from '../apps/web/direct.js'
 import {
   classify,
   directAudioProbe,
@@ -8,6 +9,51 @@ import {
   nextLevel,
   tunePlayout,
 } from '../apps/web/quality.js'
+
+test('direct repair preserves Opus and refuses asymmetric or unsupported RED', () => {
+  const opus = { mimeType: 'audio/opus', clockRate: 48000 }
+  const red = { mimeType: 'audio/red', clockRate: 48000 }
+  const api = (codecs) => ({ getCapabilities: () => ({ codecs }) })
+  const both = api([opus, red])
+  let order
+  const tr = {
+    setCodecPreferences: (codecs) => {
+      order = codecs
+    },
+  }
+  assert.equal(
+    preferRed(tr, { RTCRtpReceiver: both, RTCRtpSender: api([opus]) }),
+    false,
+  )
+  assert.equal(order, undefined)
+  assert.equal(
+    preferRed({}, { RTCRtpReceiver: both, RTCRtpSender: both }),
+    false,
+  )
+  assert.equal(
+    preferRed(tr, { RTCRtpReceiver: both, RTCRtpSender: both }),
+    true,
+  )
+  assert.deepEqual(order, [red, opus])
+})
+
+test('redundant copies do not trigger late-packet buffering', () => {
+  const receiver = {
+    track: { kind: 'audio' },
+    jitterBufferTarget: null,
+    getParameters: () => ({ codecs: [{ mimeType: 'audio/red' }] }),
+  }
+  const link = { preferRed: true, pc: { getReceivers: () => [receiver] } }
+  const sample = { freshAudio: true, discarded: 0.9, audioLoss: 0.25 }
+  tunePlayout(link, sample)
+  assert.equal(receiver.jitterBufferTarget, 0)
+  tunePlayout(link, { ...sample, concealed: 0.08 })
+  assert.equal(receiver.jitterBufferTarget, 32)
+  tunePlayout(link, { ...sample, audioJitter: 0.08 })
+  assert.equal(receiver.jitterBufferTarget, 80)
+  tunePlayout(link, { moved: true })
+  assert.equal(receiver.jitterBufferTarget, null)
+})
 
 test('a direct audio probe keeps the same sender and restores the cap on expiry', async () => {
   const caps = []
@@ -152,11 +198,11 @@ test('audio playout isolates late packets, loss, resets and path changes', () =>
   read(0, 0, 0)
   read(100, 0, 0)
   read(200, 0, 0)
-  assert.deepEqual(changes, [60, 100])
+  assert.deepEqual(changes, [32, 80, 32])
   read(300, 0, 0)
   read(400, 0, 5)
   read(500, 50, 10, 'b')
-  assert.deepEqual(changes, [60, 100, null, 100, null])
+  assert.deepEqual(changes, [32, 80, 32, null, 80, null])
 })
 
 test('playout hints are optional and avoid stale pressure during outages', () => {
@@ -180,10 +226,10 @@ test('playout hints are optional and avoid stale pressure during outages', () =>
   tunePlayout(link, { ...jitter, starved: true })
   assert.equal(receiver.jitterBufferTarget, null)
   tunePlayout(link, jitter)
-  assert.equal(receiver.jitterBufferTarget, 100)
+  assert.equal(receiver.jitterBufferTarget, 80)
   for (let i = 0; i < 5; i++)
     tunePlayout(link, { freshAudio: true, audioJitter: 0.025 })
-  assert.equal(receiver.jitterBufferTarget, 100)
+  assert.equal(receiver.jitterBufferTarget, 80)
 })
 
 test('loss uses intervals and handles resets', () => {

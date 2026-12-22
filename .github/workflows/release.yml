@@ -1,0 +1,104 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: release-${{ github.ref }}
+
+jobs:
+  verify:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Require successful branch checks at this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for i in {1..90}; do
+            result=$(gh run list --workflow check.yml --commit "$GITHUB_SHA" --event push --limit 1 --json status,conclusion --jq '.[0] | if .status == "completed" then .conclusion else "waiting" end')
+            echo "Check $result"
+            case "$result" in
+              success) exit 0 ;;
+              waiting) sleep 30 ;;
+              *) exit 1 ;;
+            esac
+          done
+          exit 1
+  build:
+    if: github.ref_type == 'tag'
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, arch: x64 }
+          - { os: ubuntu-24.04-arm, arch: arm64 }
+          - { os: macos-15-intel, arch: x64 }
+          - { os: macos-15, arch: arm64 }
+          - { os: windows-latest, arch: x64 }
+          - { os: windows-11-arm, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          architecture: ${{ matrix.arch }}
+      - if: matrix.os == 'windows-11-arm'
+        run: rustup set default-host aarch64-pc-windows-msvc
+      - run: rustup toolchain install stable --profile minimal
+      - run: rustup default stable
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: cargo build --release --locked --bin avatar-server --example compare
+      - run: node scripts/package.mjs
+      - if: matrix.os == 'ubuntu-24.04'
+        run: node scripts/package.mjs --web
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.os }}
+          path: dist/archives/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [verify, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: bundles
+      - name: Check distribution and publish
+        working-directory: bundles
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          files=()
+          for suffix in windows-{x64,arm64}.zip {linux,macos}-{x64,arm64}.tar.gz web.zip; do
+            archive="avatar-${GITHUB_REF_NAME#v}-$suffix"
+            test -s "$archive"
+            files+=("$archive")
+          done
+          sha256sum "${files[@]}" > SHA256SUMS
+          notes="Choose the server archive for the host OS and architecture. The web client is embedded. Phones and tablets join via HTTPS. See release.md inside each package for checksums, setup and pilot limitations. Binaries are unsigned."
+          notes="$notes [Changes and measurements](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/roadmap/handoff.md)"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Avatar $GITHUB_REF_NAME" \
+            --generate-notes --notes "$notes" \
+            "${files[@]}" SHA256SUMS

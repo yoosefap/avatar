@@ -85,6 +85,7 @@ export function startSession() {
     pressed('classroom', on)
     pressed('meeting', !on)
     $('topology').hidden = on || !!room
+    $('protection').hidden = on || !!room || $('topology').value === 'sfu'
     $('hint').textContent = room
       ? t(
           'در تماس مستقیم ممکن است IP شما برای طرف مقابل نمایان شود.',
@@ -507,6 +508,7 @@ export function startSession() {
       if (ids.length === 1 && !direct) {
         const target = ids[0]
         const link = directLink({
+          protectAudio: state.protectedAudio,
           ice,
           uid,
           target,
@@ -1056,6 +1058,8 @@ export function startSession() {
           body: JSON.stringify({
             classroom,
             mode: classroom ? 'sfu' : $('topology').value,
+            protectedAudio:
+              !$('protection').hidden && $('protectedAudio').checked,
           }),
         })
         $('key').value = ''

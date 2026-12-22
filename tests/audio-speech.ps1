@@ -1,5 +1,5 @@
 # Local Windows speech fixture. Generates audio offline without a microphone.
-param([switch]$Sustained)
+param([switch]$Sustained, [switch]$Severe)
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Speech
@@ -20,6 +20,7 @@ try {
     $env:AVATAR_TEST_WAV = $wave
     $options = @('--release', '--audio')
     if ($Sustained) { $options += '--sustained' }
+    if ($Severe) { $options += '--severe' }
     node tests/turn.mjs @options
     if ($LASTEXITCODE) { throw 'Synthetic speech trial failed' }
 } finally {

@@ -18,6 +18,7 @@ async function join(
   lesson = false,
   mode = 'sfu',
   rejectStage = false,
+  protectAudio = false,
 ) {
   const p = await b.newPage()
   p.setDefaultTimeout(20000)
@@ -38,6 +39,7 @@ async function join(
     })
   await p.goto(url)
   if (url === base && mode) await p.selectOption('#topology', mode)
+  if (protectAudio) await p.check('#protectedAudio')
   await p.fill('#name', name)
   if (lesson) await p.click('#classroom')
   await p.click('#enter')

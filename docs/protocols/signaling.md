@@ -14,7 +14,7 @@ The Rust server owns membership and validates every privileged operation. The br
 
 A meeting creation body can be `{"classroom":false,"mode":"auto"}`. Use `{"classroom":true}` for a classroom. Mode accepts `sfu` (API default), `auto` (web meeting default) or `p2p` (two seats). Classrooms use the SFU. If direct routing is disabled, explicit P2P creation fails with `direct_disabled` and automatic rooms use the server.
 
-The creation response contains `room`, `owner` and the effective `mode`. Share the guest URL containing the room capability in the fragment. Keep the privileged owner value private. The stock client uses session storage. Empty rooms expire after 15 minutes with a one-minute sweep. Ending a room invalidates the invite immediately.
+Set the optional boolean `protectedAudio` to true to request the browser's RED preference for direct connections. It defaults to false. The server forces false for SFU-only rooms and classrooms. The creation response contains `room`, `owner`, effective `mode` and `protectedAudio`. The room state also carries the preference. It does not indicate the codec in use. Older peers can ignore it. Share the guest URL containing the room capability in the fragment. Keep the privileged owner value private. The stock client uses session storage. Empty rooms expire after 15 minutes with a one-minute sweep. Ending a room invalidates the invite immediately.
 
 ## Join and control
 
@@ -39,7 +39,7 @@ The smaller member ID sends `direct(target,kind=offer,sdp)` and the other sends 
 
 An automatic pair can request `fallback(target)` to the SFU. When a third person joins, keep the direct connection during `switching`. Negotiate SFU peers, then send `ready(epoch)` when connected or `abort(epoch)` on failure. The epoch is the third participant ID. Stale acknowledgements have no effect. Only a state with route `sfu` commits the migration. On rollback to `p2p`, discard staged peers. See [migration policy](../adr/0006-hybrid-p2p-sfu.md).
 
-With exactly two members on the P2P route, send `receive_limit(target,level)` to the current peer. Level is an integer from 0 (release) to 3 (audio first). The server checks membership and delivers `receive_limit(from,level)` only to that peer. Refresh active requests after six seconds and expire them after fifteen. Apply the strictest local, measured uplink and peer budget. Serialize encoder changes and keep only the latest pending budget. Never echo a remote limit as a local request. Discard limits with the connection. [Audio playout hints](../adr/0025-audio-playout.md) stay entirely local.
+With exactly two members on the P2P route, send `receive_limit(target,level)` to the current peer. Level is an integer from 0 (release) to 3 (audio first). The server checks membership and delivers `receive_limit(from,level)` only to that peer. Refresh active requests after six seconds and expire them after fifteen. Apply the strictest local, measured uplink and peer budget. Serialize encoder changes and keep only the latest pending budget. Never echo a remote limit as a local request. Discard limits with the connection. [Audio playout hints](../adr/0027-direct-redundancy.md) stay entirely local.
 
 ## SFU exchange
 

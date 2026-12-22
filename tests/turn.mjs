@@ -103,6 +103,12 @@ async function open(url, name, mode = 'sfu') {
   await p.addInitScript(observe)
   await p.goto(url)
   if (url === base) await p.selectOption('#topology', mode)
+  if (
+    url === base &&
+    process.argv.includes('--severe') &&
+    !process.argv.includes('--baseline')
+  )
+    await p.check('#protectedAudio')
   await p.fill('#name', name)
   await p.click('#enter')
   await p.waitForSelector('#call:visible')

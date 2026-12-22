@@ -191,18 +191,28 @@ export function measure(link, stats, up) {
 // report or a new candidate pair cannot authorize a larger playout delay.
 export function tunePlayout(link, sample) {
   let target = link.playout ?? null
+  const receiver = link.pc.getReceivers().find((r) => r.track?.kind === 'audio')
+  if (!receiver || !('jitterBufferTarget' in receiver)) return
+  // RED receivers may count unused copies as discards, even on a clean
+  // link. Only jitter or concealment should grow their playout budget.
+  const redundant =
+    link.preferRed &&
+    receiver.getParameters().codecs[0]?.mimeType.toLowerCase() === 'audio/red'
   if (sample.moved) {
     link.cleanPlayout = 0
     target = null
   } else if (sample.starved || !sample.freshAudio) {
     link.cleanPlayout = 0
     return
-  } else if (sample.discarded >= 0.02 || sample.audioJitter >= 0.03) {
+  } else if (
+    (!redundant && sample.discarded >= 0.02) ||
+    sample.audioJitter >= 0.03
+  ) {
     link.cleanPlayout = 0
-    target = 100
+    target = 80
   } else if (sample.audioLoss >= 0.045 || sample.concealed >= 0.05) {
     link.cleanPlayout = 0
-    target = Math.max(60, target ?? 0)
+    target = redundant && !(sample.concealed >= 0.05) ? 0 : 32
   } else if (target !== null) {
     // An effective target can itself stop discards. Wait for jitter to
     // subside as well, so the same late stream cannot toggle the hint.
@@ -214,8 +224,6 @@ export function tunePlayout(link, sample) {
     if (link.cleanPlayout >= 3) target = null
   }
   if (target === (link.playout ?? null)) return
-  const receiver = link.pc.getReceivers().find((r) => r.track?.kind === 'audio')
-  if (!receiver || !('jitterBufferTarget' in receiver)) return
   try {
     receiver.jitterBufferTarget = target
     link.playout = target

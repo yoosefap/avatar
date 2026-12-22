@@ -61,6 +61,23 @@ const invited = !!location.hash.slice(1)
             مستقیم · فقط دو نفر (P2P)
           </option>
         </select>
+        <label id="protection" for="protectedAudio">
+          <input type="checkbox" id="protectedAudio" />
+          <span>
+            {{
+              t(
+                'جبران افت صدای تماس مستقیم',
+                'Protect direct audio from packet loss',
+              )
+            }}
+            <small>{{
+              t(
+                'برای شبکهٔ ناپایدار با پهنای باند کافی، مصرف داده بیشتر می‌شود.',
+                'Uses more data. Choose this for lossy links with spare bandwidth.',
+              )
+            }}</small>
+          </span>
+        </label>
         <p id="hint"></p>
         <div id="auth" hidden>
           <label for="key" data-en="Room creation key">کلید ساخت اتاق</label

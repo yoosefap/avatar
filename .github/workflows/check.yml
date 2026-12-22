@@ -1,5 +1,8 @@
 name: Check
-on: [push, pull_request]
+on:
+  push:
+    branches: ['**']
+  pull_request:
 permissions:
   contents: read
 jobs:
@@ -27,6 +30,7 @@ jobs:
       - run: node tests/turn.mjs --release
       - run: ./target/debug/examples/compare.exe .lab/turn-side-0.json .lab/turn-side-1.json
       - run: node tests/turn.mjs --release --audio
+      - run: node tests/turn.mjs --release --audio --severe
       - run: node scripts/run-test.mjs --release
         if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
       - run: node scripts/run-test.mjs --release --hybrid

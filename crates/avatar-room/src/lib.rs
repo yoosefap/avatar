@@ -27,6 +27,7 @@ pub struct Member<F> {
 mod topology;
 pub struct Room<F> {
     pub mode: Mode,
+    pub protected_audio: bool,
     pub route: topology::Route,
     pub owner: String,
     pub members: BTreeMap<String, Member<F>>,
@@ -45,6 +46,7 @@ impl<F: Publication> Room<F> {
         Self {
             route: topology::Route::new(mode),
             mode,
+            protected_audio: false,
             owner: id(),
             members: Default::default(),
             locked: false,
@@ -162,7 +164,7 @@ impl<F: Publication> Room<F> {
         }
     }
     pub fn snapshot(&self) {
-        self.broadcast(json!({"op":"state","mode":self.mode,"route":self.route.name(),"epoch":self.route.pending(),"members":self.members,"locked":self.locked,"classroom":self.classroom,"publisherLimit":self.publisher_limit(self.members.len())}));
+        self.broadcast(json!({"op":"state","mode":self.mode,"route":self.route.name(),"epoch":self.route.pending(),"members":self.members,"locked":self.locked,"classroom":self.classroom,"protectedAudio":self.protected_audio,"publisherLimit":self.publisher_limit(self.members.len())}));
     }
     pub fn apply(&mut self, uid: &str, action: Action) -> Result<(), &'static str> {
         if !self.members.contains_key(uid) {

@@ -405,6 +405,25 @@ h1 {
   letter-spacing: -1px;
   margin: 0;
 }
+#protection:not([hidden]) {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  margin-block-start: 10px;
+}
+#protectedAudio {
+  width: 18px;
+  height: 18px;
+  margin: 3px 0 0;
+  flex: none;
+  accent-color: #5558da;
+}
+#protection small {
+  display: block;
+  font-weight: 400;
+  line-height: 1.6;
+}
 label {
   font-size: 14px;
   font-weight: 650;

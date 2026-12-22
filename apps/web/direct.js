@@ -1,5 +1,27 @@
+// Only direct peers can negotiate redundant Opus. Retain the native codec
+// list so an endpoint without RED can answer with plain Opus.
+export function preferRed(transceiver, api = globalThis) {
+  try {
+    const codecs = api.RTCRtpReceiver.getCapabilities('audio').codecs
+    const send = api.RTCRtpSender.getCapabilities('audio').codecs
+    const red = (c) =>
+      c.mimeType.toLowerCase() === 'audio/red' && c.clockRate === 48000
+    const opus = (c) => c.mimeType.toLowerCase() === 'audio/opus'
+    if (![codecs, send].every((list) => list.some(red) && list.some(opus)))
+      return false
+    transceiver.setCodecPreferences([
+      ...codecs.filter(red),
+      ...codecs.filter((c) => !red(c)),
+    ])
+    return true
+  } catch {
+    return false
+  }
+}
+
 // One deterministic offerer avoids glare. Each SDP includes gathered candidates.
 export function directLink({
+  protectAudio,
   ice,
   uid,
   target,
@@ -64,6 +86,7 @@ export function directLink({
         ? pc.getTransceivers().find((t) => t.receiver.track.kind === kind)
         : pc.addTransceiver(kind)
       if (!tr) throw Error('Missing media slot')
+      if (kind === 'audio' && protectAudio) link.preferRed = preferRed(tr)
       tr.direction = 'sendrecv'
       link.senders[kind] = tr.sender
       await tr.sender.replaceTrack(source(kind))

@@ -26,3 +26,7 @@
 [0025 · Audio bitrate and receiver playout](0025-audio-playout.md)
 
 [0026 · Direct audio bitrate during sustained loss](0026-direct-audio-repair.md)
+
+[0027 · Optional redundant Opus and shorter playout hints](0027-direct-redundancy.md)
+
+[0028 · Native server archives and shared WebRTC client](0028-release-packaging.md)

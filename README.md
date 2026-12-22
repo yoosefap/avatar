@@ -2,9 +2,15 @@
 
 Avatar is a self-hosted Rust video conferencing engine for two-person calls, group meetings and live classes. A single executable serves the Persian and English Vue client, room controls and WebRTC media. It needs no database, Node runtime or hosted conferencing service at run time.
 
-**Version 0.10.1 is a controlled pilot.** Avatar lowers the Opus bitrate on constrained links and asks compatible receivers for extra time to absorb late packets. During sustained loss in a direct call, a short bitrate increase can give the browser room for audio error correction. The [lab report](docs/roadmap/handoff.md) separates congestion drops, deliberate packet loss, discarded packets and concealment. The latest physical phone handover remains an open test.
+**Version 0.11.0 is a controlled pilot.** Direct calls can use redundant Opus to recover speech after packet loss. Compatible receivers request less buffering under loss. The [lab report](docs/roadmap/handoff.md) compares concealment, offered traffic and jitter buffer time. Physical handover and listening tests remain open.
 
 [Engineering guide](docs/index.md) · [LAN](docs/deployment/lan.md) · [Internet and TURN](docs/deployment/internet.md) · [Device tests](docs/testing/field.md) · [Security boundaries](docs/security/threats.md)
+
+## Download
+
+[Get the latest release](https://github.com/yoosefap/avatar/releases/latest) for Windows, Linux or macOS on x64 or ARM64. Verify the archive against SHA256SUMS, extract it, start `avatar-server` and open http://localhost:8080 on the host. The server embeds the client. The separate web ZIP is for same-origin hosting.
+
+Phones and tablets join over HTTPS in a WebRTC browser. Add the lobby to the home screen where supported. See the [package and device guide](docs/deployment/release.md) for platform limitations and the [release process](docs/adr/0028-release-packaging.md) for tagged builds.
 
 ## Start a local call
 
@@ -16,7 +22,7 @@ npm run build
 cargo run --release --locked --bin avatar-server
 ```
 
-If you already have the Windows build, run `avatar-server.exe` from its extracted folder. Leave the console open. The local distribution under `dist/` is generated separately from the source checkout.
+Leave the console open for the duration of the call.
 
 1. Open [localhost:8080](http://localhost:8080) in Chrome or Edge. Check the preview and enter a display name. You can listen without granting device access.
 2. Select **Meeting** and **Automatic**. Use **Invite** and open the link in a private window on the same computer. Use a separate profile for a third participant. Wear headphones or mute extra microphones.
@@ -41,7 +47,8 @@ In class a student raises a hand and the teacher grants publication. The student
 ## During a call
 
 - **Layout and devices** — Switch camera or microphone, change theme, open chat or the participant panel, and use fullscreen where supported. Select a tile to prioritize it. Automatic SFU selection keeps up to three remote videos after selection settles, prioritizing the chosen speaker, shared screens and sustained speech. A per-person audio-only control suppresses just that video.
-- **Weak networks** — Save data reduces camera bitrate and keeps up to one remote SFU video. Prioritize audio pauses video without releasing the camera. Return to automatic for gradual recovery. A direct receiver can ask its peer for a stricter budget. Audio caps start at 48, 40, 24 and 16 kbit/s across the four levels. A direct sender can temporarily allow 24 kbit/s in audio priority if fresh receiver reports show sustained loss and the browser estimates spare capacity. Extra buffering can trade conversational latency for fewer late discards. See the [playout policy](docs/adr/0025-audio-playout.md) and [direct call thresholds](docs/adr/0026-direct-audio-repair.md).
+- **Frequent packet loss** — For a direct call with spare bandwidth, select **Protect direct audio from packet loss** before creating an automatic or two-person meeting. Supported peers prefer redundant Opus. Leave this off when capacity is scarce. It uses more data and has no effect on the SFU path.
+- **Weak networks** — Save data reduces camera bitrate and keeps up to one remote SFU video. Prioritize audio pauses video without releasing the camera. Return to automatic for gradual recovery. A direct receiver can ask its peer for a stricter budget. Audio caps start at 48, 40, 24 and 16 kbit/s across the four levels. A direct sender can temporarily allow 24 kbit/s in audio priority if fresh receiver reports show sustained loss and the browser estimates spare capacity. Extra buffering can trade conversational latency for fewer late discards. See the [playout policy](docs/adr/0027-direct-redundancy.md) and [direct call thresholds](docs/adr/0026-direct-audio-repair.md).
 - **Reconnect** — The server holds a resumable seat for 25 seconds after it detects transport loss. The browser probes signaling, restarts ICE when needed and rebases quality measurements on the new candidate pair. Keep the tab visible. Use the media recovery control if playback stalls. On mobile, open call settings for diagnostic controls.
 - **Screen sharing** — In a supported secure browser, share a display in place of the camera. System audio is excluded. Stop sharing to restore the camera.
 - **Local recording** — The host requests consent from everyone. The request expires after 60 seconds. Any participant can revoke consent. Membership changes and loss of host signaling stop recording. The host browser captures meeting audio, its own camera or shared screen, and the remote video it receives. Unavailable cameras have a name tile. Check the WebM or MP4 download before closing the page. The stop targets are 15 minutes or 240 MiB. The host manages the local file and its deletion. Avatar does not upload the recording.
@@ -72,6 +79,7 @@ cargo build --locked --example relay --example compare
 node tests/turn.mjs --release
 cargo run --locked --example compare -- .lab/turn-side-0.json .lab/turn-side-1.json
 node tests/turn.mjs --release --audio
+node tests/turn.mjs --release --audio --severe
 node scripts/run-test.mjs --release
 node scripts/run-test.mjs --release --hybrid
 node scripts/run-test.mjs --release --scale
@@ -83,4 +91,4 @@ npm run coturn
 npm run coturn:tcp
 ```
 
-On Windows with an installed speech voice, run `./tests/audio-speech.ps1` for the additional offline speech fixture. Use the [network lab](docs/testing/network.md) to reproduce impairment phases and the [field guide](docs/testing/field.md) to compare two local JSON reports. Browser tests on one machine cannot confirm phone audio quality, a carrier change or public TURN reachability.
+On Windows with an installed speech voice, run `./tests/audio-speech.ps1` for the additional offline speech fixture or `./tests/audio-speech.ps1 -Severe` for protected calls under 12.5% and 25% loss. Use the [network lab](docs/testing/network.md) to reproduce impairment phases and the [field guide](docs/testing/field.md) to compare two local JSON reports. Browser tests on one machine cannot confirm phone audio quality, a carrier change or public TURN reachability.
