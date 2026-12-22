@@ -14,6 +14,8 @@ Use a recent OS. The Linux packages target Ubuntu 24.04 with glibc. They are dyn
 
 ## Check and launch
 
+From 0.12.0, both native and web packages include the project [Apache license](../../LICENSE). Keep the dependency notices with redistributed artifacts. The feature set in a published archive follows its tag.
+
 Download the release checksums and verify the checksum of your selected archive. On Windows run `Get-FileHash .\archive.zip -Algorithm SHA256` with the actual archive name. On Linux use `sha256sum`, and on macOS use `shasum -a 256`. Compare with the corresponding entry in SHA256SUMS.
 
 Extract the folder first. Run `.\avatar-server.exe` on Windows or `./avatar-server` on Linux and macOS. Leave the terminal open. Open http://localhost:8080 on the same host and allow camera and microphone access. Use an invitation in a second browser profile for local testing. Stop with Ctrl+C. The offline comparator accepts two JSON reports as arguments.

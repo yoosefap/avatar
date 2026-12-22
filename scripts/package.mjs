@@ -34,6 +34,7 @@ const dir = resolve(cwd, name)
 try {
   mkdirSync(dir)
   for (const file of [
+    'LICENSE',
     'THIRD_PARTY_NOTICES.md',
     'docs/web-licenses.txt',
     'docs/deployment/release.md',
