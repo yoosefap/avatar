@@ -4,7 +4,7 @@ Use this setup for a computer and phone on the same trusted network. Neither dev
 
 ## Prepare the host
 
-1. Build the release executable using the [README](../../README.md). Select a private IPv4 address on the server. Replace the sample address and hostname below.
+1. [Build the release executable](../../README.md#build-from-source) or [extract a server archive](release.md). For an archive, run the executable from its extracted folder instead of the build path below. Select a private IPv4 address on the server. Replace the sample address and hostname below.
 2. Arrange DNS so both devices resolve the name to the server. Install a PEM certificate chain for that name that both devices trust. Store the private key outside the repository. Never bypass certificate verification.
 3. Restrict inbound TCP 8443 and UDP 50000–50063 to the trusted subnet for this example. The TCP listener and the SFU media interface are configured separately. Without an explicit media IP the SFU can gather other private interfaces. With unrestricted UDP ports it uses dynamic ports.
 4. Generate a random room creation key of at least 32 printable ASCII characters without spaces. Give it only to authorized hosts. Keep the TLS private key on the server.

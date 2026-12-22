@@ -1,35 +1,43 @@
 # Avatar
 
-Avatar is a self-hosted Rust video conferencing engine for two-person calls, group meetings and live classes. A single executable serves the Persian and English Vue client, room controls and WebRTC media. It needs no database, Node runtime or hosted conferencing service at run time.
+**Self-hosted video calls, group meetings and live classes in Rust and WebRTC.**
 
-**Version 0.11.0 is a controlled pilot.** Direct calls can use redundant Opus to recover speech after packet loss. Compatible receivers request less buffering under loss. The [lab report](docs/roadmap/handoff.md) compares concealment, offered traffic and jitter buffer time. Physical handover and listening tests remain open.
+[Download Avatar](https://github.com/yoosefap/avatar/releases/latest) · [First call](docs/tutorials/first-call.md) · [Host a class](docs/tutorials/classroom.md) · [Documentation](docs/index.md) · [Troubleshooting](docs/tutorials/troubleshooting.md)
 
-[Engineering guide](docs/index.md) · [LAN](docs/deployment/lan.md) · [Internet and TURN](docs/deployment/internet.md) · [Device tests](docs/testing/field.md) · [Security boundaries](docs/security/threats.md)
+One server executable includes the English and Persian Vue client, room controls and a selective forwarding unit (SFU). Two people can talk directly. In an automatic meeting, a third participant triggers a move to the SFU. Guests join in a browser. The running server needs no database, Node runtime or hosted conferencing engine.
 
-## Download
+**0.11.0 is a controlled pilot.** Use it with trusted participants. Rooms are temporary, names are self-reported and an invitation grants access. Review the [security boundaries](docs/security/threats.md) before opening access beyond your computer.
 
-[Get the latest release](https://github.com/yoosefap/avatar/releases/latest) for Windows, Linux or macOS on x64 or ARM64. Verify the archive against SHA256SUMS, extract it, start `avatar-server` and open http://localhost:8080 on the host. The server embeds the client. The separate web ZIP is for same-origin hosting.
-
-Phones and tablets join over HTTPS in a WebRTC browser. Add the lobby to the home screen where supported. See the [package and device guide](docs/deployment/release.md) for platform limitations and the [release process](docs/adr/0028-release-packaging.md) for tagged builds.
+![English Avatar lobby with the meeting mode selector, optional audio protection and local preview](docs/images/lobby.png)
 
 ## Start a local call
 
-Build from the repository root with stable Rust, a system linker, Node.js 24 and npm. On Windows install the MSVC build tools and Windows SDK. The Rust binary embeds the Vite output. Rebuild the client before recompiling Rust whenever web sources change.
+1. Download the [release archive](https://github.com/yoosefap/avatar/releases/latest) for the **server computer** and verify it against `SHA256SUMS`. Extract the folder and run the command below from inside it. Keep the terminal open.
+2. Open [localhost:8080](http://localhost:8080) in Chrome or Edge. Select **EN** if needed, enter a name and choose **Check camera and mic**.
+3. Choose **Meeting** → **Automatic** → **Create room**. Select **Invite**, then paste the link in a private window on the same computer. Use a second name and choose **Join room**.
+4. Look for the **P2P** indicator and moving remote video. Use headphones and mute one microphone to avoid feedback. Try a third browser profile and watch the route change to **SFU**.
+5. Choose **End for all** as the host. Stop the server with Ctrl+C. A restart discards rooms and sessions.
 
-```powershell
-npm ci --ignore-scripts
-npm run build
-cargo run --release --locked --bin avatar-server
-```
+| Server host | Release suffix after the version | Start in the extracted folder |
+| --- | --- | --- |
+| Windows | `windows-x64.zip` or `windows-arm64.zip` | `.\avatar-server.exe` in PowerShell |
+| Linux | `linux-x64.tar.gz` or `linux-arm64.tar.gz` | `./avatar-server` |
+| macOS | `macos-x64.tar.gz` for Intel or `macos-arm64.tar.gz` for Apple silicon | `./avatar-server` |
 
-Leave the console open for the duration of the call.
+The [release guide](docs/deployment/release.md) covers checksums, unsigned binaries, Linux compatibility and the optional web ZIP. **A localhost invite stays on one computer.** Phones, tablets and other computers need a reachable HTTPS origin. Start with the [LAN instructions](docs/deployment/lan.md) or plan an [Internet deployment with TURN](docs/deployment/internet.md). Mobile users can add the lobby to their home screen in supporting browsers.
 
-1. Open [localhost:8080](http://localhost:8080) in Chrome or Edge. Check the preview and enter a display name. You can listen without granting device access.
-2. Select **Meeting** and **Automatic**. Use **Invite** and open the link in a private window on the same computer. Use a separate profile for a third participant. Wear headphones or mute extra microphones.
-3. Speak in both directions and check for moving video. A working chat only confirms signaling. If playback is blocked, use the audio playback control. A waiting tile stays visible until a frame is available.
-4. Choose **Leave** to exit or end the room as host to invalidate its invite. Stop the server with Ctrl+C. Rooms, chat and sessions do not survive a restart.
+## Learn by doing
 
-A localhost link only works on that computer. An active private IPv4 interface may be needed even locally. For another device, use [trusted LAN HTTPS](docs/deployment/lan.md) or the [controlled Internet setup](docs/deployment/internet.md). Keep invites private. Display names are self-reported. Lock the room before removing a guest to prevent a fresh join with the same invite.
+| Goal | Exercise | What to check |
+| --- | --- | --- |
+| Make a first call | [Create, invite and switch routes](docs/tutorials/first-call.md) | Two-way media, then a third guest on the SFU |
+| Teach or present | [Run a classroom](docs/tutorials/classroom.md) | Grant and revoke a student's microphone, then present a window |
+| Save a session | [Record with consent](docs/tutorials/classroom.md#record-a-short-session) | Consent from everyone and a playable local file |
+| Handle a weak connection | [Tune audio and diagnose a call](docs/tutorials/troubleshooting.md) | Distinguish loss, capacity, blocked playback and connection failure |
+| Connect a phone | [Run a two-device test](docs/testing/field.md) and [change networks](docs/testing/handover.md) | Compare reports and listening observations from both ends |
+| Operate an instance | [Verify a deployment](docs/tutorials/operations.md) | Test HTTP, room access, media and relay paths separately |
+| Change the application | [Build, edit and test](docs/tutorials/development.md) | See Vue updates in development and in the embedded client |
+| Write a client | [Walk through the room API](docs/tutorials/room-api.md) | Create, join, lock and end an isolated room |
 
 ## Choose a route
 
@@ -40,18 +48,40 @@ A localhost link only works on that computer. An active private IPv4 interface m
 | Server (SFU) | Up to eight | Each participant publishes once and subscribes to other participants via the Rust selective forwarding unit. |
 | Classroom | Up to sixteen | Always SFU. Only permitted publishers appear on stage. At sixteen seats, at most three people including the teacher can publish at once. |
 
+```mermaid
+flowchart LR
+  A[Browser A] <-->|Room control| S[Avatar HTTP and WebSocket]
+  B[Browser B] <-->|Room control| S
+  A <-->|Direct media| B
+  A <-->|Forwarded media| F[Rust SFU]
+  B <-->|Forwarded media| F
+  C[Browser C] <-->|Forwarded media| F
+  C <-->|Room control| S
+```
+
+The diagram shows alternative media paths. TURN can relay a connection in either topology. A newcomer may receive staged media before rollback. See [architecture](docs/architecture/overview.md) and [signaling v1](docs/protocols/signaling.md).
+
 Automatic mode commits the switch after all three browsers acknowledge readiness. On migration failure the newcomer leaves and the original pair stays on its direct path. Once committed, the room remains on the SFU when someone leaves. Direct mode can reveal network addresses to the other person. Use `RTC_ALLOW_P2P=false` to enforce server routing. The SFU terminates media encryption. These limits govern admission and do not guarantee capacity.
 
 In class a student raises a hand and the teacher grants publication. The student starts their own microphone or camera. Revocation stops both from reaching others. If the class cannot admit another member, reduce the number of active publishers. The [admission policy](docs/adr/0024-selective-subscriptions.md) explains the 64-peer budget.
 
 ## During a call
 
-- **Layout and devices** — Switch camera or microphone, change theme, open chat or the participant panel, and use fullscreen where supported. Select a tile to prioritize it. Automatic SFU selection keeps up to three remote videos after selection settles, prioritizing the chosen speaker, shared screens and sustained speech. A per-person audio-only control suppresses just that video.
-- **Frequent packet loss** — For a direct call with spare bandwidth, select **Protect direct audio from packet loss** before creating an automatic or two-person meeting. Supported peers prefer redundant Opus. Leave this off when capacity is scarce. It uses more data and has no effect on the SFU path.
-- **Weak networks** — Save data reduces camera bitrate and keeps up to one remote SFU video. Prioritize audio pauses video without releasing the camera. Return to automatic for gradual recovery. A direct receiver can ask its peer for a stricter budget. Audio caps start at 48, 40, 24 and 16 kbit/s across the four levels. A direct sender can temporarily allow 24 kbit/s in audio priority if fresh receiver reports show sustained loss and the browser estimates spare capacity. Extra buffering can trade conversational latency for fewer late discards. See the [playout policy](docs/adr/0027-direct-redundancy.md) and [direct call thresholds](docs/adr/0026-direct-audio-repair.md).
-- **Reconnect** — The server holds a resumable seat for 25 seconds after it detects transport loss. The browser probes signaling, restarts ICE when needed and rebases quality measurements on the new candidate pair. Keep the tab visible. Use the media recovery control if playback stalls. On mobile, open call settings for diagnostic controls.
-- **Screen sharing** — In a supported secure browser, share a display in place of the camera. System audio is excluded. Stop sharing to restore the camera.
-- **Local recording** — The host requests consent from everyone. The request expires after 60 seconds. Any participant can revoke consent. Membership changes and loss of host signaling stop recording. The host browser captures meeting audio, its own camera or shared screen, and the remote video it receives. Unavailable cameras have a name tile. Check the WebM or MP4 download before closing the page. The stop targets are 15 minutes or 240 MiB. The host manages the local file and its deletion. Avatar does not upload the recording.
+- **Devices and layout.** Switch microphones or cameras, focus a tile, open chat or use fullscreen where available. In SFU meetings automatic selection normally keeps up to three remote videos after settling. **Audio only** hides one participant's video locally.
+- **Weak connections.** Try **Save data** first. **Prioritize audio** pauses video and can leave the camera open. Return to **Automatic** for gradual recovery. Before creating a direct or automatic room with spare bandwidth, choose **Protect direct audio from packet loss** to prefer redundant Opus. Extra copies use more data. See [measured trade-offs](docs/roadmap/handoff.md).
+- **Recovery.** Keep the tab visible. The server holds a resumable seat for 25 seconds after detecting transport loss. Use **Reconnect media** if playback stalls. On a small screen, look under **Call settings**.
+- **Presenting and recording.** Share a window in place of the camera. System audio is excluded. The host can request local recording with everyone's consent. The client targets 15 minutes or 240 MiB per recording. [Practice the workflow](docs/tutorials/classroom.md#record-a-short-session).
+- **Moderation.** Use **Lock room** before **Remove** to prevent a fresh join with the same link. **Leave** exits your session. **End for all** invalidates the invite.
+
+## Build from source
+
+Build from the repository root with stable Rust, a system linker, Node.js 24 and npm. On Windows install the MSVC build tools and Windows SDK. The Rust binary embeds the Vite output. Rebuild the client before recompiling Rust whenever web sources change.
+
+```powershell
+npm ci --ignore-scripts
+npm run build
+cargo run --release --locked --bin avatar-server
+```
 
 ## Run a private Coturn trial
 
@@ -92,3 +122,11 @@ npm run coturn:tcp
 ```
 
 On Windows with an installed speech voice, run `./tests/audio-speech.ps1` for the additional offline speech fixture or `./tests/audio-speech.ps1 -Severe` for protected calls under 12.5% and 25% loss. Use the [network lab](docs/testing/network.md) to reproduce impairment phases and the [field guide](docs/testing/field.md) to compare two local JSON reports. Browser tests on one machine cannot confirm phone audio quality, a carrier change or public TURN reachability.
+
+## Documentation and project status
+
+- [Documentation index](docs/index.md) · [Configuration reference](docs/deployment/internet.md#start-the-server) · [Client message schema](docs/protocols/client.schema.json) · [Security boundaries](docs/security/threats.md)
+- [Latest experiments and limitations](docs/roadmap/handoff.md) · [Roadmap](docs/roadmap/roadmap.md) · [Design decisions](docs/adr/README.md) · [Research](docs/research/README.md)
+- [Release process](docs/adr/0028-release-packaging.md) · [Checks](https://github.com/yoosefap/avatar/actions/workflows/check.yml) · [Release builds](https://github.com/yoosefap/avatar/actions/workflows/release.yml)
+
+The repository has no selected license for Avatar itself. [Dependency notices](THIRD_PARTY_NOTICES.md) and [web licenses](docs/web-licenses.txt) cover third-party components. Review them before redistribution.

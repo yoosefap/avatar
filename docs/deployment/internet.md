@@ -23,7 +23,7 @@ The sample only permits the SFU destination. Set `RTC_ALLOW_P2P=false` for this 
 
 ## Start the server
 
-After the [release build](../../README.md#start-a-local-call), run from the project root in PowerShell 7. Use independent random secrets of at least 32 visible ASCII characters with no spaces. Enter the Coturn signing secret only on the servers.
+After the [release build](../../README.md#build-from-source), run from the project root in PowerShell 7. Use independent random secrets of at least 32 visible ASCII characters with no spaces. Enter the Coturn signing secret only on the servers.
 
 ```powershell
 $env:RTC_BIND='10.0.0.8'

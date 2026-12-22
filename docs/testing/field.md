@@ -1,5 +1,7 @@
 # Compare two devices on different networks
 
+If you are diagnosing a call for the first time, start with the [audio and video checklist](../tutorials/troubleshooting.md).
+
 The browser stores optional call diagnostics locally. Use two physical devices for field evidence and the [network lab](network.md) for controlled impairments. Obtain permission from participants before collecting or transferring reports.
 
 ## Collect a pair of reports

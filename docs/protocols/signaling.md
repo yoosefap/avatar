@@ -1,5 +1,7 @@
 # Avatar signaling protocol v1
 
+For a working example, follow the [room control tutorial](../tutorials/room-api.md). It exercises creation, host admission, locking and closure without media negotiation.
+
 The Rust server owns membership and validates every privileged operation. The browser sends JSON text over a WebSocket. Media flows over separate WebRTC connections. See the [client frame schema](client.schema.json) and [architecture](../architecture/overview.md). Never log or persist raw signaling frames.
 
 ## HTTP endpoints

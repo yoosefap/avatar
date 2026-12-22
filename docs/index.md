@@ -1,24 +1,47 @@
-# Avatar engineering guide
+# Avatar documentation
 
-Start with the [project README](../README.md) for a local call or the [latest handoff](roadmap/handoff.md) for measured results, failures and pending tests.
+[README](../README.md) · [Download](https://github.com/yoosefap/avatar/releases/latest) · [Current measurements](roadmap/handoff.md) · [Roadmap](roadmap/roadmap.md)
 
-## Deploy and operate
+## Choose a learning path
 
-- [Release downloads and setup](deployment/release.md) covers native servers, checksums and the mobile web client.
-- [Trusted LAN](deployment/lan.md) covers HTTPS, adapters, ports and two-device checks.
-- [Internet and TURN](deployment/internet.md) lists configuration, relay restrictions, diagnostics and rollback.
-- [Security boundaries](security/threats.md) describes the trust model for invites, signaling, recording and media.
+| Reader | Start here | Continue with | Check your result |
+| --- | --- | --- | --- |
+| Participant | [Make your first call](tutorials/first-call.md) | [Diagnose sound or video](tutorials/troubleshooting.md) | [Compare two devices](testing/field.md) |
+| Host or teacher | [Run a classroom](tutorials/classroom.md) | [Share a window](tutorials/classroom.md#present-a-window) | [Practice recording and withdrawal](tutorials/classroom.md#record-a-short-session) |
+| Operator | [Choose an archive](deployment/release.md) | [Set up a LAN](deployment/lan.md) or [configure Internet access](deployment/internet.md) | [Verify the deployment](tutorials/operations.md) |
+| Developer | [Build, edit and test](tutorials/development.md) | [Walk through the room API](tutorials/room-api.md) | [Run the client](tutorials/room-client.mjs) and [browser suite](../README.md#develop-and-verify) |
 
-## Understand the implementation
+## Deployment and operations
 
-- [Workspace architecture](architecture/overview.md) maps the Rust crates, Vue client and media paths.
-- [Signaling v1](protocols/signaling.md) covers rooms, migration, feedback, resume and consent. See the [client schema](protocols/client.schema.json).
-- [Decision log](adr/README.md) contains accepted records and their successors. Recent changes cover [classroom subscriptions](adr/0024-selective-subscriptions.md), [direct audio bitrate](adr/0026-direct-audio-repair.md), [redundant speech and playout](adr/0027-direct-redundancy.md) and [release packaging](adr/0028-release-packaging.md).
-- [Research](research/README.md) and [findings](research/research-conclusions.md) record the original evaluation. Review [third-party notices](../THIRD_PARTY_NOTICES.md) and [web licenses](web-licenses.txt).
+- [Release guide](deployment/release.md) covers native servers, checksums and the web bundle.
+- [Trusted LAN](deployment/lan.md) covers HTTPS, adapters, ports and devices on one subnet.
+- [Internet and TURN](deployment/internet.md) includes the [environment settings](deployment/internet.md#start-the-server), [monitoring counters](deployment/internet.md#monitor-and-restrict-access) and [restricted Coturn example](../configs/coturn.conf.example).
+- [Security boundaries](security/threats.md) explains invitations, host credentials, signaling, recording, relay trust and deployment risks.
 
-## Verify and plan
+## Architecture and interfaces
 
-- [Network lab](testing/network.md) describes synthetic loss, delay, bottlenecks, recovery and room-size checks.
-- [Field reports](testing/field.md) explains two-device measurements and the offline comparator.
-- [Handover](testing/handover.md) separates local relay checks from physical Wi-Fi and cellular trials.
-- [Roadmap](roadmap/roadmap.md) lists the next verification gates. See the [0.10.1 speech trial](roadmap/phase12.md), [0.10.0 bottleneck trial](roadmap/phase11.md), [0.9 evaluation](roadmap/phase10.md) and [0.8 physical trials](roadmap/phase9.md) for historical context.
+- [Workspace architecture](architecture/overview.md) maps the Rust crates, Vue client and media paths. [Signaling v1](protocols/signaling.md) specifies room creation, WebSocket messages, migration, resume and consent. See the [client frame schema](protocols/client.schema.json).
+- The [decision log](adr/README.md) includes [hybrid meetings](adr/0006-hybrid-p2p-sfu.md), [classroom subscriptions](adr/0024-selective-subscriptions.md), [direct bitrate](adr/0026-direct-audio-repair.md), [redundant speech and playout](adr/0027-direct-redundancy.md) and [release packaging](adr/0028-release-packaging.md). Use the [decision template](adr/template.md) for a new proposal.
+- [Original design](../writing-block.md) describes the longer-term scope. Compare it with the [current handoff](roadmap/handoff.md) for implemented behavior and limitations.
+
+## Testing and evidence
+
+| Question | Procedure | Evidence |
+| --- | --- | --- |
+| Does audio survive deliberate loss? | [Network lab](testing/network.md) | [Speech trials](roadmap/handoff.md#paired-speech-trial) and [synthetic counters](../experiments/results/audio-0.11.0.json) |
+| Did both people receive media? | [Two-device reports](testing/field.md) | Pair the local reports with the offline comparator and listening notes. |
+| Did a phone recover after switching networks? | [Handover](testing/handover.md) | Record actual network transitions, both directions and any gaps. |
+| Did the browser interoperate with the Rust endpoint? | [Early experiment](roadmap/local-baseline.md) | [Echo observations](../experiments/results/echo.md) |
+
+## Research and history
+
+[Comparative review](research/README.md) · [Methodology](research/methodology.md) · [Matrix and individual project reviews](research/feature-matrix.md) · [Findings](research/research-conclusions.md) · [License analysis](research/license-analysis.md) · [Dependency inventory](../THIRD_PARTY_NOTICES.md) · [Web licenses](web-licenses.txt)
+
+Historical reports describe the builds available at the time. For current setup commands use the [README](../README.md).
+
+| Reports | Focus |
+| --- | --- |
+| [0.1](roadmap/local-baseline.md) · [0.2](roadmap/phase3.md) · [0.3](roadmap/phase4.md) | Early probes, local SFU and hybrid calls |
+| [0.4](roadmap/phase5.md) · [0.5](roadmap/phase6.md) · [0.6](roadmap/phase7.md) | Field validation, TURN and browser client |
+| [0.7](roadmap/phase8.md) · [0.8](roadmap/phase9.md) · [0.9](roadmap/phase10.md) | UDP recovery, network changes, packet loss and classroom scaling |
+| [0.10.0](roadmap/phase11.md) · [0.10.1](roadmap/phase12.md) · [0.11.0](roadmap/handoff.md) | Audio budgets, speech repair and cross-platform packages |

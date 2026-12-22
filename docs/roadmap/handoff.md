@@ -36,6 +36,12 @@ These are single observations of browser counters. The test did not measure perc
 - Chrome and Edge passed the browser call suite. Docker Coturn verified selected relay paths, preserved session identity and increasing audio output and decoded video after ICE restart on UDP and TCP. Recovery checks succeeded after 2,380 ms with UDP forwarding mappings cleared and 2,381 ms over TCP.
 - Rust builds, formatting, Clippy, workspace and comparator tests, documentation, TLS authorization and 29 Node tests passed locally. The Windows x64 package started and served the expected version and exact asset bytes. A 390 px Chrome viewport verified lobby control visibility and decoded both manifest icons. The [release workflow](../../.github/workflows/release.yml) checks the other native packages and requires branch checks before publication.
 
+## Tutorial verification
+
+The [learning paths](../index.md#choose-a-learning-path) cover first calls, teaching, troubleshooting, deployment and development. On Windows, the [room client](../tutorials/room-client.mjs) confirmed host membership, locking and closure on a loopback server. A classroom variant confirmed SFU mode with direct protection disabled. A browser rehearsal checked hand raising, grants, revocation, locking and ending the room. The screenshots use fictional participants and synthetic devices.
+
+An initial classroom rehearsal on the private Direct-only Coturn fixture showed ICE restarts with no SFU ingress. Running the exercise on the default local server yielded a connected classroom. Keep the fixture for relay trials and use a server with a reachable SFU path for teaching exercises. The local Rust checks, TLS, Node tests, Chrome and Edge calls, hybrid migration, classroom scaling and synthetic TURN impairment checks passed. These checks do not establish physical-device support.
+
 ## Failures and next gate
 
 A 10 ms packetization experiment doubled the packet rate. With paired losses the two receivers reported 10.64% and 12.36% concealment. Drop pairs at that interval span less time than at 20 ms. The release keeps native packetization. Low target hints still leave a browser-controlled buffering floor.
