@@ -1,0 +1,120 @@
+//! One private browser -> Rust Opus probe. Stdout is a pipe to the harness.
+use std::{sync::Arc, time::Duration};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    sync::mpsc,
+    time::timeout,
+};
+use webrtc::{
+    media_stream::track_remote::{TrackRemote, TrackRemoteEvent},
+    peer_connection::{
+        MediaEngine, PeerConnection, PeerConnectionBuilder, PeerConnectionEventHandler,
+        RTCSessionDescription, SettingEngine,
+    },
+    runtime::TokioRuntime,
+};
+
+struct Handler(mpsc::Sender<Arc<dyn TrackRemote>>);
+#[async_trait::async_trait]
+impl PeerConnectionEventHandler for Handler {
+    async fn on_connection_state_change(
+        &self,
+        state: webrtc::peer_connection::RTCPeerConnectionState,
+    ) {
+        eprintln!("Peer {state:?}");
+    }
+    async fn on_ice_connection_state_change(
+        &self,
+        state: webrtc::peer_connection::RTCIceConnectionState,
+    ) {
+        eprintln!("ICE {state:?}");
+    }
+    async fn on_track(&self, track: Arc<dyn TrackRemote>) {
+        eprintln!("Remote track");
+        let _ = self.0.try_send(track);
+    }
+}
+
+async fn exchange(
+    pc: &impl PeerConnection,
+    mut rx: mpsc::Receiver<Arc<dyn TrackRemote>>,
+) -> Option<()> {
+    let mut buf = Vec::new();
+    tokio::io::stdin()
+        .take(48000)
+        .read_to_end(&mut buf)
+        .await
+        .ok()?;
+    if buf.len() >= 48000 {
+        return None;
+    }
+    let offer: RTCSessionDescription = serde_json::from_slice(&buf).ok()?;
+    let mut media = offer.sdp.lines().filter(|l| l.starts_with("m="));
+    if !media.next()?.starts_with("m=audio ")
+        || media.next().is_some()
+        || offer.sdp.contains("a=candidate:")
+    {
+        return None;
+    }
+    pc.set_remote_description(offer).await.ok()?;
+    let answer = pc.create_answer(None).await.ok()?;
+    pc.set_local_description(answer).await.ok()?;
+    let local = loop {
+        let desc = pc.local_description().await?;
+        if desc.sdp.contains("a=candidate:") {
+            break desc;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    let mut response = serde_json::to_vec(&local).ok()?;
+    response.push(b'\n');
+    let mut pipe = tokio::io::stdout();
+    pipe.write_all(&response).await.ok()?;
+    pipe.flush().await.ok()?;
+    let track = rx.recv().await?;
+    let mut count = 0;
+    while let Some(event) = track.poll().await {
+        if let TrackRemoteEvent::OnRtpPacket(pkt) = event
+            && !pkt.payload.is_empty()
+        {
+            count += 1;
+            if count == 30 {
+                return Some(());
+            }
+        }
+    }
+    None
+}
+
+#[tokio::main(worker_threads = 2)]
+async fn main() -> std::process::ExitCode {
+    use std::io::IsTerminal;
+    use std::process::ExitCode;
+    if std::io::stdout().is_terminal() {
+        return ExitCode::FAILURE;
+    }
+    let (tx, rx) = mpsc::channel(1);
+    let mut settings = SettingEngine::default();
+    settings.set_lite(true);
+    settings.set_include_loopback_candidate(true);
+    let mut media = MediaEngine::default();
+    if media.register_default_codecs().is_err() {
+        return ExitCode::FAILURE;
+    }
+    let builder = PeerConnectionBuilder::new()
+        .with_media_engine(media)
+        .with_setting_engine(settings)
+        .with_runtime(Arc::new(TokioRuntime))
+        .with_handler(Arc::new(Handler(tx)))
+        .with_udp_addrs(vec!["127.0.0.1:0"]);
+    let Ok(Ok(pc)) = timeout(Duration::from_secs(5), builder.build()).await else {
+        return ExitCode::FAILURE;
+    };
+    let result = timeout(Duration::from_secs(15), exchange(&pc, rx)).await;
+    let closed = timeout(Duration::from_secs(3), pc.close()).await;
+    match (result, closed) {
+        (Ok(Some(())), Ok(Ok(()))) => ExitCode::SUCCESS,
+        (Ok(None), Ok(Ok(()))) => ExitCode::from(2),
+        _ => ExitCode::FAILURE,
+    }
+}

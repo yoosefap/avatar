@@ -6,7 +6,7 @@
 
 One server executable includes the English and Persian Vue client, room controls and a selective forwarding unit (SFU). Two people can talk directly. In an automatic meeting, a third participant triggers a move to the SFU. Guests join in a browser. The running server needs no database, Node runtime or hosted conferencing engine.
 
-**0.12.0 is a controlled pilot on the main branch.** The 0.11.0 downloads predate the new features below. Use Avatar with trusted participants. Rooms are temporary, names are self-reported and an invitation grants access. The SFU can access media. Review the [security boundaries](docs/security/threats.md) before opening access beyond your computer.
+**Avatar 0.12.0 is a controlled pilot.** Use Avatar with trusted participants. Rooms are temporary, names are self-reported and an invitation grants access. The SFU can access media. Review the [security boundaries](docs/security/threats.md) before opening access beyond your computer.
 
 For a class on a constrained link, start with the [teacher walkthrough](docs/tutorials/classroom.md). Keep most participants listening, grant the floor as needed and try **Save data** before turning off video. Operators can tune [pending sockets and sessions per IP](docs/deployment/internet.md#admission-limits) and opt into [two-layer VP8 simulcast](docs/adr/0031-two-video-layers.md) with `RTC_SIMULCAST=true`. Leave it off until you have tested the extra encoding load on your presenters' devices.
 
@@ -128,7 +128,7 @@ On Windows with an installed speech voice, run `./tests/audio-speech.ps1` for th
 
 ## Documentation and project status
 
-- [Two-phone field test](docs/testing/handover.md#two-phone-trial-in-iran) · [0.11 speech measurements](docs/roadmap/phase13.md#paired-speech-trial) · [WebRTC migration plan](docs/roadmap/webrtc-020.md)
+- [Two-phone field test](docs/testing/handover.md#two-phone-trial-in-iran) · [0.11 speech measurements](docs/roadmap/phase13.md#paired-speech-trial) · [WebRTC migration plan](docs/roadmap/webrtc-020.md) · [Run the isolated 0.20 probe](experiments/webrtc-020/README.md)
 
 - [Documentation index](docs/index.md) · [Configuration reference](docs/deployment/internet.md#start-the-server) · [Client message schema](docs/protocols/client.schema.json) · [Security boundaries](docs/security/threats.md)
 - [Latest experiments and limitations](docs/roadmap/handoff.md) · [Roadmap](docs/roadmap/roadmap.md) · [Design decisions](docs/adr/README.md) · [Research](docs/research/README.md)

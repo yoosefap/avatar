@@ -10,7 +10,7 @@ The [operator settings](../deployment/internet.md#admission-limits) separate pen
 
 ## Local evidence
 
-The Windows build used synthetic media and separate browser contexts. Release binaries were built locally. The Rust workspace and comparison example passed 18 tests in total. Formatting, Clippy with warnings denied, API docs, web build and 30 Node tests passed.
+The Windows build used synthetic media and separate browser contexts. Release binaries were built locally. The Rust workspace and comparison example passed 19 tests in total. Formatting, Clippy with warnings denied, API docs, web build and 30 Node tests passed.
 
 | Exercise | Observation |
 | --- | --- |
@@ -26,15 +26,15 @@ Chrome and Edge passed the default call, local recording, screen sharing and res
 
 ## Failures and remaining work
 
-The [first hosted run](https://github.com/yoosefap/avatar/actions/runs/51124815700) passed the video widths and audio checks but ended with five cumulative RTP write errors. A single final counter could not locate them. Five local repeats with staged sampling showed zero at all checkpoints. The [second run](https://github.com/yoosefap/avatar/actions/runs/51128153831) localized all five writes to the interval between a stable signaling state and the first check of restarted media. The underlying cause of these transient failures remains open.
+The [first hosted run](https://github.com/yoosefap/avatar/actions/runs/51124815700) passed the video widths and audio checks but ended with five cumulative RTP write errors. A single final counter could not locate them. Five local repeats with staged sampling showed zero at all checkpoints. The [second run](https://github.com/yoosefap/avatar/actions/runs/51128153831) localized all five writes to the interval between a stable signaling state and the first check of restarted media. The [diagnostic run](https://github.com/yoosefap/avatar/actions/runs/51135655617) reproduced three failures during this test and identified Windows network unreachable errors (10051). The count varies with timing. See [RTP routing during restart](../adr/0032-ice-route.md).
 
-The test now requires zero through the first layer switch, observes the counter at signaling recovery and requires incoming bytes on a newly selected ICE pair. Recovery ends only after both receivers play audio and decode the correct layers. It logs the interruption count and requires zero additional errors across three stable playback windows, pause, resumption and return to full video. The server still counts every failure. Investigate interruption losses separately on the affected network.
+The test now requires zero through the first layer switch, observes the counter at signaling recovery and requires incoming bytes on a newly selected ICE pair. Recovery ends only after both receivers play audio and decode the correct layers. The release check requires zero cumulative write errors including the interruption, three stable playback windows, pause, resumption and return to full video. The per-peer transport now defers forwarding until ICE selects a pair. It discards stale packets, tracks them separately in `rtc_rtp_waiting_for_pair_total` and propagates real write failures. The first local run with this guard recorded 59 skipped sends across setup and recovery with zero write errors. A gap in playback is still possible.
 
 The first private Coturn check encountered a pre-existing container using UDP port 13479. The fixture now asks Docker to reserve a loopback port and verifies the returned mapping. Both transports passed with the original container still running.
 
 An early layered build negotiated audio but failed to deliver video. Restricting MID and RID registration to layered ingress and clearing forwarded extension metadata resolved this in the three-browser trial. A parser test caught a trailing carriage return on a section ending in a direction attribute. A sender test initially omitted the live track state and skipped the bitrate logic. Both tests now exercise the intended code paths.
 
-The SFU terminates media encryption. The lobby now discloses this trust boundary. The [capability probe](../../experiments/browser-interoperability/sframe.mjs) found no native SFrame interfaces in secure pages or workers on local Chrome 159.0.8154.110 and Edge 159.0.4402.72. The page exposed RTCRtpScriptTransform. [End-to-end group media](../security/threats.md#end-to-end-media-roadmap) and the [webrtc 0.20 port](webrtc-020.md) remain planned.
+The SFU terminates media encryption. The lobby now discloses this trust boundary. The [capability probe](../../experiments/browser-interoperability/sframe.mjs) found no native SFrame interfaces in secure pages or workers on local Chrome 159.0.8154.110 and Edge 159.0.4402.72. The page exposed RTCRtpScriptTransform. [End-to-end group media](../security/threats.md#end-to-end-media-roadmap) remains planned. The [webrtc 0.20 port](webrtc-020.md) started with a separate [loopback probe](../../experiments/webrtc-020/README.md). Chrome and Edge each delivered 30 synthetic audio packets and the Rust peer closed successfully. Both invalid input cases exited after cleanup. The probe has separate dependency and CI checks. The shipping stack remains on 0.17.4.
 
 ## Next gate
 

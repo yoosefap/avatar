@@ -2,7 +2,7 @@
 
 [Roadmap](roadmap.md) · [Architecture](../architecture/overview.md) · [Verification suite](../../README.md#develop-and-verify)
 
-Status is planned. The production workspace still uses webrtc 0.17.4. The [upstream 0.20.0 documentation](https://docs.rs/crate/webrtc/0.20.0) describes a breaking rewrite around a Sans-I/O core, a runtime driver and event handler traits. The previous series receives bug fixes. Treat this as a transport port and keep the signaling contract stable.
+The first [isolated browser probe](../../experiments/webrtc-020/README.md) is running. The production workspace still uses webrtc 0.17.4. The [upstream 0.20.0 documentation](https://docs.rs/crate/webrtc/0.20.0) describes a breaking rewrite around a Sans-I/O core, a runtime driver and event handler traits. The previous series receives bug fixes. Treat this as a transport port and keep the signaling contract stable.
 
 ## 1. Capture the baseline
 
@@ -12,7 +12,9 @@ Status is planned. The production workspace still uses webrtc 0.17.4. The [upstr
 
 ## 2. Isolate a transport experiment
 
-Build a standalone probe under experiments with its own lockfile and the Tokio runtime feature. Start one loopback browser connection using the new builder and handler interface. Own the driver lifecycle explicitly. Check cancellation while gathering, after a failed answer, during restart and after shutdown. Bound tasks, pending events, reads and writes.
+The standalone workspace pins webrtc 0.20.0 with runtime-tokio and its own lockfile. The first Chrome attempt stalled in ICE checking until the browser harness explicitly allowed loopback. On Windows, Chrome and Edge each delivered 30 nonempty RTP packets to a single ICE-lite audio receiver and the peer closed. The harness also exercised malformed and oversized input. This covers one inbound track on a private host.
+
+Next add a second negotiation on the same connection, assert a fresh ICE pair, and exercise cancellation while gathering, after a failed answer, during restart and after shutdown. Compare resource use against the original adapter before considering a production switch.
 
 Require parity for ICE-lite, configured interface, UDP port range, public address mapping, inbound connectivity checks and omission of remote candidate lines. Fail the experiment if a deployment constraint cannot be enforced. Document the missing API or upstream issue. Do not silently relax the network policy.
 
