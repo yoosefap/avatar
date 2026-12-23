@@ -104,8 +104,8 @@ try {
   })
   await verify(true)
   const restart = await writeErrors('Media returned on new pair')
-  if (restart)
-    console.warn('RTP writes failed during forced ICE restart', restart)
+  assert.equal(restart, 0)
+  console.log((await metrics()).match(/rtc_rtp_waiting_for_pair_total \d+/)[0])
   for (let i = 0; i < 3; i++) {
     await verify(true)
     assert.equal(await writeErrors('Stable playback'), restart)

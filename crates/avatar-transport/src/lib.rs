@@ -1,4 +1,6 @@
 use anyhow::{Context, Result, ensure};
+mod route;
+pub use route::Route;
 use std::sync::Arc;
 use webrtc::{
     api::{
@@ -46,6 +48,13 @@ pub async fn open(policy: avatar_network::Media) -> Result<Peer> {
     open_with_rids(policy, false).await
 }
 pub async fn open_with_rids(policy: avatar_network::Media, simulcast: bool) -> Result<Peer> {
+    open_routed(policy, simulcast, &Route::default()).await
+}
+pub async fn open_routed(
+    policy: avatar_network::Media,
+    simulcast: bool,
+    route: &Route,
+) -> Result<Peer> {
     let mut media = MediaEngine::default();
     for (mime, pt, kind) in [
         (
@@ -82,7 +91,9 @@ pub async fn open_with_rids(policy: avatar_network::Media, simulcast: bool) -> R
             )?;
         }
     }
-    let registry = register_default_interceptors(Default::default(), &mut media)?;
+    let mut registry = webrtc::interceptor::registry::Registry::new();
+    registry.add(Box::new(route.clone()));
+    let registry = register_default_interceptors(registry, &mut media)?;
     let mut settings = SettingEngine::default();
     settings.set_lite(true);
     settings.set_include_loopback_candidate(policy.interface.is_none());
@@ -105,7 +116,9 @@ pub async fn open_with_rids(policy: avatar_network::Media, simulcast: bool) -> R
         .with_media_engine(media)
         .with_interceptor_registry(registry)
         .build();
-    Ok(Arc::new(api.new_peer_connection(Default::default()).await?))
+    let pc = Arc::new(api.new_peer_connection(Default::default()).await?);
+    route.attach(&pc);
+    Ok(pc)
 }
 pub async fn answer(pc: &Peer, sdp: String) -> Result<String> {
     ensure!(sdp.len() < 48000, "oversize");

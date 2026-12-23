@@ -15,6 +15,7 @@ pub struct Counters {
     pub packets: AtomicU64,
     pub bytes: AtomicU64,
     pub errors: AtomicU64,
+    pub skipped: Arc<AtomicU64>,
 }
 pub struct Feed {
     pub allowed: AtomicBool,
@@ -81,54 +82,8 @@ impl Feed {
                     pkt.header.csrc.clear();
                     stats.packets.fetch_add(1, Relaxed);
                     stats.bytes.fetch_add(pkt.payload.len() as u64, Relaxed);
-                    if let Err(error) = out.write_rtp(&pkt).await
-                        && stats.errors.fetch_add(1, Relaxed) < 8
-                    {
-                        // The library combines per-binding errors into text. Only emit
-                        // known categories, never the message or connection details.
-                        let detail = error.to_string().to_ascii_lowercase();
-                        let category = [
-                            "10054",
-                            "10049",
-                            "10051",
-                            "10065",
-                            "10040",
-                            "10022",
-                            "10038",
-                            "10013",
-                            "10057",
-                            "10050",
-                            "10055",
-                            "10061",
-                            "10004",
-                            "os error",
-                            "closed",
-                            "pipe",
-                            "short",
-                            "extension",
-                            "buffer",
-                            "header",
-                            "marshal",
-                            "padding",
-                            "sequence",
-                            "srtp",
-                            "candidate",
-                            "route",
-                            "length",
-                            "size",
-                            "stream",
-                            "transport",
-                            "channel",
-                            "session",
-                            "interceptor",
-                            "track",
-                            "rtp",
-                            "ice",
-                        ]
-                        .into_iter()
-                        .find(|code| detail.contains(code))
-                        .unwrap_or("other");
-                        eprintln!("RTP write category={category} video={video} low={low}");
+                    if out.write_rtp(&pkt).await.is_err() {
+                        stats.errors.fetch_add(1, Relaxed);
                     }
                 }
             });

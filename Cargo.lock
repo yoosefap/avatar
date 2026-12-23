@@ -201,6 +201,7 @@ name = "avatar-transport"
 version = "0.12.0"
 dependencies = [
  "anyhow",
+ "async-trait",
  "avatar-network",
  "axum",
  "tokio",

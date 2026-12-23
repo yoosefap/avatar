@@ -43,6 +43,7 @@ async fn send(ws: &mut WebSocket, v: Value) -> Result<()> {
     Ok(())
 }
 struct Link {
+    route: transport::Route,
     _slot: tokio::sync::OwnedSemaphorePermit,
     pc: Peer,
     gate: Option<media::VideoGate>,
@@ -82,8 +83,10 @@ impl Session {
             ensure!(up || !room.classroom || publisher.allowed, "listener");
             (publisher.feed.clone(), room.reserve_link()?)
         };
-        let pc = transport::open_with_rids(self.app.network.media, up && layered).await?;
+        let route = transport::Route::new(self.app.stats.skipped.clone());
+        let pc = transport::open_routed(self.app.network.media, up && layered, &route).await?;
         let link = self.peers.entry(target).or_insert_with(|| Link {
+            route,
             _slot: slot,
             pc: pc.clone(),
             gate: None,
@@ -138,7 +141,7 @@ impl Session {
                     "restart changed layers"
                 );
                 let answer =
-                    timeout(Duration::from_secs(10), transport::answer(&link.pc, sdp)).await??;
+                    timeout(Duration::from_secs(10), link.route.restart(&link.pc, sdp)).await??;
                 send(
                     ws,
                     json!({"op":"answer","target":target,"request":request,"sdp":answer}),

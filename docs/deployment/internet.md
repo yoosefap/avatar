@@ -87,6 +87,6 @@ The per-room budget remains 64 SFU peer connections. An eight-person meeting wit
 
 ## Monitor and restrict access
 
-GET /health checks HTTP reachability. GET /metrics requires the creation bearer key when configured. Monitor `rtc_rooms`, `rtc_members`, `rtc_sfu_links`, `rtc_session_resumes_total`, `rtc_ingress_packets_total`, `rtc_ingress_payload_bytes_total` and `rtc_write_errors_total`. SFU ingress counters exclude P2P traffic. Keep diagnostics private.
+GET /health checks HTTP reachability. GET /metrics requires the creation bearer key when configured. Monitor `rtc_rooms`, `rtc_members`, `rtc_sfu_links`, `rtc_session_resumes_total`, `rtc_ingress_packets_total`, `rtc_ingress_payload_bytes_total` and `rtc_write_errors_total`. SFU ingress counters exclude P2P traffic. Compare `rtc_rtp_waiting_for_pair_total` (RTP sends skipped during initial setup or ICE restart) with `rtc_write_errors_total` (failed writes). A short rise in skipped sends during restart can coincide with a playback gap. Continued growth after recovery warrants checking the selected pair and UDP reachability. Keep diagnostics private.
 
 The invite is reusable. Lock before removal. SFU media terminates at the server. Add verified identity, edge rate limits, abuse protection, relay monitoring and dependency review before widening exposure. Never log SDP, secrets, invitations or signaling bodies. See the [security model](../security/threats.md).

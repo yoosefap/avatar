@@ -10,10 +10,11 @@ repository.workspace = true
 avatar-network.workspace = true
 anyhow.workspace = true
 webrtc.workspace = true
+async-trait = "0.1"
+tokio.workspace = true
 
 [dev-dependencies]
 axum.workspace = true
-tokio.workspace = true
 
 [[example]]
 name = "echo"

@@ -36,3 +36,5 @@
 [0030 · Signaling admission](0030-signaling-admission.md)
 
 [0031 · Two video layers](0031-two-video-layers.md)
+
+[0032 · RTP during ICE restart](0032-ice-route.md)
