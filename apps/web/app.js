@@ -1,7 +1,12 @@
 import { setupLobby } from './lobby.js'
 import { setupDevices } from './devices.js'
 import { frameGate } from './frames.js'
-import { continuity, stalled, needsKeyframe } from './continuity.js'
+import {
+  continuity,
+  stalled,
+  needsKeyframe,
+  reconnectPolicy,
+} from './continuity.js'
 import { selectedVideos, speakerTracker } from './subscriptions.js'
 import { ui, t, english } from './ui.js'
 import { recordingSession } from './recording-session.js'
@@ -748,6 +753,7 @@ export function startSession() {
   window.addEventListener('pagehide', (e) => {
     if (!e.persisted) send({ op: 'leave' })
   })
+  const retryDelay = reconnectPolicy()
   function join() {
     if (stopped) return
     clearTimeout(reconnectTimer)
@@ -820,7 +826,7 @@ export function startSession() {
         () => {
           if (!stopped) join()
         },
-        Math.min(500 * 2 ** (retry - 1), 5000),
+        retryDelay(retry, !!resumeToken, performance.now()),
       )
     }
     sock.onclose = lost

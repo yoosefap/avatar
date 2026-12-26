@@ -1,6 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { continuity, stalled } from '../apps/web/continuity.js'
+import { continuity, stalled, reconnectPolicy } from '../apps/web/continuity.js'
+
+test('only the first resumable loss gets a fast retry within ten seconds', () => {
+  const delay = reconnectPolicy()
+  assert.equal(delay(1, false, 0), 500)
+  assert.equal(
+    delay(1, true, 0, () => 0),
+    60,
+  )
+  assert.equal(delay(2, true, 100), 1000)
+  assert.equal(delay(1, true, 9999), 500)
+  assert.equal(
+    delay(1, true, 10000, () => 0.99),
+    159,
+  )
+  assert.equal(delay(8, true, 25000), 5000)
+})
 
 test('coalesces overlapping hints, ignores stale replies and waits for a live socket', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
@@ -25,7 +41,9 @@ test('coalesces overlapping hints, ignores stale replies and waits for a live so
   })
   path.hint(true)
   path.hint(false)
-  t.mock.timers.tick(410)
+  t.mock.timers.tick(119)
+  assert.equal(probes, 0)
+  t.mock.timers.tick(1)
   path.hint(false)
   assert.equal(probes, 1)
   assert.equal(restarts, 0)

@@ -37,7 +37,7 @@ Boolean setters can repeat. Room creation and chat have no deduplication or repl
 
 ## Direct calls and migration
 
-The smaller member ID sends `direct(target,kind=offer,sdp)` and the other sends an answer. Signaling supplies the authenticated sender as `from`. Both sides use gathered candidates and sendrecv audio and video. With a single explicit relay-only UDP URL, a bundled peer can send its description 250 ms after obtaining the first relay candidate. Multiple TURN URLs and TCP retain the full gathering window.
+The smaller member ID sends `direct(target,kind=offer,sdp)` and the other sends an answer. Signaling supplies the authenticated sender as `from`. Both sides use gathered candidates and sendrecv audio and video. With a single explicit relay-only UDP URL, a bundled peer can send its description 250 ms after obtaining the first relay candidate on setup or 100 ms on restart. Multiple TURN URLs and TCP retain the full gathering window.
 
 An automatic pair can request `fallback(target)` to the SFU. When a third person joins, keep the direct connection during `switching`. Negotiate SFU peers, then send `ready(epoch)` when connected or `abort(epoch)` on failure. The epoch is the third participant ID. Stale acknowledgements have no effect. Only a state with route `sfu` commits the migration. On rollback to `p2p`, discard staged peers. See [migration policy](../adr/0006-hybrid-p2p-sfu.md).
 
@@ -67,7 +67,7 @@ When `joined.simulcast` is true, the publisher can offer two VP8 encodings on on
 
 - Use `video(target,on,low?)` to change a downstream video binding while retaining audio. The optional boolean `low` requests the smaller stream and defaults to false. Read the effective `low` in the reply before switching tracks. A single-layer sender can keep the subscriber on the main stream. This cannot change publication or membership. Drop the subscription before replacing its negotiated media slots.
 - Use `keyframe(target)` on an active video subscription to request a refresh. No reply is required. The server limits requests to one every two seconds per subscription and coalesces them with RTCP feedback for the publication.
-- The browser sends `restart(target,request,sdp)` after four seconds disconnected or immediate failure. Keep the same media slots and directions. The server replies with an answer. The browser allows 12 seconds before reconnecting.
+- The browser sends `restart(target,request,sdp)` after 1.5 seconds disconnected or immediate failure. Keep the same media slots and directions. The server replies with an answer. The browser allows 12 seconds before reconnecting.
 
 ## Session continuity and credentials
 

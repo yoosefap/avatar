@@ -161,6 +161,21 @@ impl Feed {
                 }
             });
         }
+        if video {
+            // A restart may replace the nominated pair while the peer still
+            // reports Connected. Refresh once the new route can carry RTP.
+            let feed = self.clone();
+            let mut initial = true;
+            pc.dtls_transport()
+                .ice_transport()
+                .on_selected_candidate_pair_change(Box::new(move |_| {
+                    if std::mem::take(&mut initial) {
+                        return Box::pin(async {});
+                    }
+                    let feed = feed.clone();
+                    Box::pin(async move { feed.keyframe().await })
+                }));
+        }
         let feed = self.clone();
         pc.on_peer_connection_state_change(Box::new(move |state| {
             let feed = feed.clone();

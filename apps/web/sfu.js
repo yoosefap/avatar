@@ -98,10 +98,14 @@ export async function connectSfu(
       ['disconnected', 'failed'].includes(pc.connectionState)
     ) {
       tiles.get(target)?.frames.stalled()
+      if (pc.connectionState === 'failed') {
+        clearTimeout(link.timer)
+        link.timer = null
+      }
       if (!link.timer)
         link.timer = setTimeout(
           () => recover(target, link),
-          pc.connectionState === 'failed' ? 0 : 4000,
+          pc.connectionState === 'failed' ? 0 : 1500,
         )
     } else if (pc.connectionState === 'connected' && !link.restarting) {
       clearTimeout(link.timer)

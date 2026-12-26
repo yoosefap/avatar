@@ -1,3 +1,16 @@
+// Only accelerate the first reconnect of an established session. Avoid a
+// fast retry loop when an unstable socket briefly resumes between failures.
+export function reconnectPolicy() {
+  let lastFast = -Infinity
+  return (attempt, resumable, now, random = Math.random) => {
+    if (resumable && attempt === 1 && now - lastFast >= 10000) {
+      lastFast = now
+      return 60 + Math.floor(random() * 100)
+    }
+    return Math.min(500 * 2 ** (attempt - 1), 5000)
+  }
+}
+
 // Coalesce network and visibility hints without losing a real interface change.
 // Negotiate only after a response on this socket, or after session resumption.
 export function continuity({ socket, active, rejoin, restart }) {
@@ -15,27 +28,30 @@ export function continuity({ socket, active, rejoin, restart }) {
     if (!active()) return
     changed ||= moved
     if (timer || inflight) return
-    timer = setTimeout(() => {
-      timer = null
-      const ws = socket()
-      if (!active()) return reset()
-      if (
-        ws.readyState === WebSocket.CLOSED ||
-        ws.readyState === WebSocket.CLOSING
-      ) {
-        reset()
-        rejoin()
-        return
-      }
-      if (ws.readyState !== WebSocket.OPEN) return reset()
-      inflight = ws
-      deadline = setTimeout(() => {
-        const current = socket() === ws && active()
-        reset()
-        if (current) rejoin()
-      }, 3000)
-      ws.send(JSON.stringify({ op: 'probe' }))
-    }, 400)
+    timer = setTimeout(
+      () => {
+        timer = null
+        const ws = socket()
+        if (!active()) return reset()
+        if (
+          ws.readyState === WebSocket.CLOSED ||
+          ws.readyState === WebSocket.CLOSING
+        ) {
+          reset()
+          rejoin()
+          return
+        }
+        if (ws.readyState !== WebSocket.OPEN) return reset()
+        inflight = ws
+        deadline = setTimeout(() => {
+          const current = socket() === ws && active()
+          reset()
+          if (current) rejoin()
+        }, 3000)
+        ws.send(JSON.stringify({ op: 'probe' }))
+      },
+      moved ? 120 : 400,
+    )
   }
   function alive() {
     if (!inflight || socket() !== inflight) return

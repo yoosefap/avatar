@@ -128,7 +128,7 @@ export function directLink({
             !settle &&
             /^a=candidate:.* typ relay\b/m.test(pc.localDescription?.sdp)
           )
-            settle = setTimeout(done, 250)
+            settle = setTimeout(done, restart ? 100 : 250)
           // On handover with STUN alone, an obsolete adapter may never finish.
           if (
             restart &&

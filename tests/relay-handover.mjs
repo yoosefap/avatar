@@ -71,7 +71,14 @@ export async function relayHandover(a, b, protocol, breakPath) {
     'selected relay on both endpoints',
     await increasing(pair, protocol),
   )
+  // Sample the longest gap between observable counter advances on each endpoint.
+  // Playout can continue briefly after the relay mappings disappear.
+  const last = await Promise.all(pair.map(inspect))
+  assert(last.every(Boolean))
+  const fields = ['audio', 'emitted', 'video']
   const cut = performance.now()
+  const clocks = pair.map(() => fields.map(() => cut))
+  const gaps = pair.map(() => fields.map(() => 0))
   if (breakPath)
     assert(breakPath() >= 2, 'expected at least two active UDP mappings')
   await b.evaluate(() => {
@@ -81,6 +88,26 @@ export async function relayHandover(a, b, protocol, breakPath) {
     window.priorId = member
     signal.close()
   })
+  const observed = pair.map(() => new Set())
+  while (performance.now() - cut < 12000) {
+    await wait(40)
+    const sample = await Promise.all(pair.map(inspect))
+    const now = performance.now()
+    sample.forEach((s, i) => {
+      if (!s || !last[i]) return
+      fields.forEach((field, k) => {
+        if (s[field] <= last[i][field]) return
+        gaps[i][k] = Math.max(gaps[i][k], Math.round(now - clocks[i][k]))
+        clocks[i][k] = now
+        if (now - cut > 1500) observed[i].add(field)
+      })
+      last[i] = s
+    })
+    if (observed.every((s) => s.size === fields.length)) break
+  }
+  if (observed.every((s) => s.size === fields.length))
+    console.log('Longest observed receive, playout and decode gaps (ms)', gaps)
+  else console.log('Incomplete 12-second gap sample')
   await b.waitForFunction(
     () =>
       resumed === priorId &&

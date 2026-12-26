@@ -38,3 +38,5 @@
 [0031 · Two video layers](0031-two-video-layers.md)
 
 [0032 · RTP during ICE restart](0032-ice-route.md)
+
+[0033 · Earlier retry and video refresh](0033-recovery-timing.md)
