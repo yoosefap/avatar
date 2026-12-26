@@ -85,11 +85,19 @@ impl avatar_core::Publication for Feed {
         })
     }
     fn permit(self: &Arc<Self>, on: bool) {
-        self.epoch
-            .fetch_update(Release, Relaxed, |v| {
-                Some((v.wrapping_add(2) & !1) | u64::from(on))
-            })
-            .expect("always updates");
+        let mut current = self.epoch.load(Relaxed);
+        while current & 1 != u64::from(on) {
+            // Every transition flips parity and invalidates queued media.
+            match self.epoch.compare_exchange_weak(
+                current,
+                current.wrapping_add(1),
+                Release,
+                Relaxed,
+            ) {
+                Ok(_) => break,
+                Err(actual) => current = actual,
+            }
+        }
         if on {
             self.keyframe()
         }
@@ -208,6 +216,8 @@ mod tests {
     fn revocation_invalidates_pending_epoch() {
         let feed = Feed::new(true);
         let original = feed.epoch.load(Acquire);
+        feed.permit(true);
+        assert_eq!(feed.epoch.load(Acquire), original);
         feed.permit(false);
         assert_eq!(feed.epoch.load(Acquire) & 1, 0);
         feed.permit(true);

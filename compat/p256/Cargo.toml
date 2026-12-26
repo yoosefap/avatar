@@ -1,0 +1,18 @@
+[package]
+name = "p256"
+version = "0.13.2"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+[lib]
+path = "../rtc-curve.rs"
+
+[features]
+default = ["curve/default"]
+ecdh = ["curve/ecdh"]
+ecdsa = ["curve/ecdsa"]
+
+[dependencies]
+curve = { package = "p256", version = "0.14", features = ["ecdh", "getrandom"] }
+rand_core = { version = "0.6", features = ["getrandom"] }

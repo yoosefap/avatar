@@ -63,4 +63,5 @@ jobs:
       - uses: actions/checkout@v6
       - run: cargo install cargo-audit cargo-deny --locked
       - run: cargo audit
+      - run: cargo audit --file experiments/webrtc-020/Cargo.lock
       - run: cargo deny check

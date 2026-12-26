@@ -4,6 +4,10 @@
 
 The [0.20 classroom fixture](../../experiments/webrtc-020/README.md#publisher-loss-and-classroom-policy) now runs through the optional transport and SFU modules with avatar-room permissions. A Windows Chrome run dropped one publisher VP8 packet, observed one new publisher NACK, the matching retransmission and zero new viewer NACKs. The SFU filled a gap and both browsers played media after ICE restart. Tests cover wraparound, duplicates, buffer overflow, late packets and permission changes. The first feature Clippy run rejected test placement. Moving tests after implementation fixed it.
 
+The same publisher-loss check passed with Chrome to Edge and Edge to Edge. GitHub's newer Rust toolchain rejected deprecated atomic fetch_update under strict Clippy. The permission epoch now uses compare_exchange_weak and repeated grants preserve the current epoch.
+
+The first integrated audit reported RUSTSEC-2026-0387 through rtc-dtls and rtc-shared. [ADR 0037](../adr/0037-rtc-compat.md) records the temporary RustCrypto compatibility packages. Both local API round trips passed. Both lockfiles now use crypto-bigint 0.7.12 and CI checks both.
+
 The fixture has one subscriber per feed. Next check fan-out with a slow viewer, cached retransmissions across permission changes and cancellation while gathering. External routing and production signaling remain separate gates. See [ADR 0036](../adr/0036-publisher-recovery.md).
 
 The standalone [0.20 network probe](../../experiments/webrtc-020/README.md#network-and-feedback) passed on Windows with synthetic Chrome media. Both peers skipped the reserved port and advertised the test IPv4 address. The second browser sent a video NACK after one deliberate drop. The relay observed the matching retransmission and Chrome reported both remote RTCP report types. Playback resumed after ICE restart and both ports were reusable. Five Rust tests include complete port exhaustion and SSRC filtering.
