@@ -14,7 +14,9 @@ The first [isolated browser probe](../../experiments/webrtc-020/README.md) is ru
 
 The standalone workspace pins webrtc 0.20.0 with runtime-tokio and its own lockfile. The first Chrome attempt stalled in ICE checking until the browser harness explicitly allowed loopback. On Windows, Chrome and Edge each delivered 30 nonempty RTP packets to a single ICE-lite audio receiver and the peer closed. The harness also exercised malformed and oversized input. This covers one inbound track on a private host.
 
-Next add a second negotiation on the same connection, assert a fresh ICE pair, and exercise cancellation while gathering, after a failed answer, during restart and after shutdown. Compare resource use against the original adapter before considering a production switch.
+The second probe adds a VP8 track, renegotiates on the same connection, verifies a new browser ICE pair and requires incoming RTP on both original tracks after confirmation. Invalid restart and interrupted confirmation exercise cleanup. See the [harness](../../experiments/webrtc-020/README.md).
+
+Next exercise cancellation during gathering, port reuse after shutdown, a failed answer and a bounded two-peer forwarding adapter. Compare resource use against the original adapter before considering a production switch.
 
 Require parity for ICE-lite, configured interface, UDP port range, public address mapping, inbound connectivity checks and omission of remote candidate lines. Fail the experiment if a deployment constraint cannot be enforced. Document the missing API or upstream issue. Do not silently relax the network policy.
 

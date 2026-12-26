@@ -1,4 +1,20 @@
-# Avatar 0.12.0 · Classroom admission and adaptive SFU video
+# Avatar · ICE recovery and transport migration
+
+## Main after 0.12.0
+
+The [recovery changes](../adr/0033-recovery-timing.md) apply to source builds after tag v0.12.0. On Windows with synthetic Chrome 159 media and private Coturn UDP, each cell below shows the larger of the two endpoints' longest observed gaps in milliseconds. Three runs used the released binary followed by three runs with the rebuilt server and client.
+
+| Counter | 0.12.0 runs | Updated runs | Median before → after |
+| --- | --- | --- | --- |
+| Audio packets received | 1112, 1384, 1308 | 713, 647, 553 | 1308 → 647 |
+| Audio jitter buffer output | 1153, 1377, 1304 | 663, 647, 640 | 1304 → 647 |
+| Video frames decoded | 1153, 1521, 1304 | 757, 739, 610 | 1304 → 739 |
+
+These are local direct-call counter gaps with deliberate UDP mapping loss. Polling, scheduling and browser buffering affect the readings. They cannot establish audible silence, displayed freezes, SFU speedup or mobile handover performance. The separate simulcast test reported zero RTP write failures and 15 skipped sends through recovery. The 19 Rust tests, 31 Node tests, TLS, Chrome and Edge calls, migration, classroom scale, loss and private UDP and TCP relay checks passed locally.
+
+The [0.20 probe](../../experiments/webrtc-020/README.md) received both audio and video before and after renegotiation in Chrome and Edge. Invalid restart and cancellation before confirmation closed cleanly. The server still uses 0.17.4. Next verify cancellation during gathering, UDP port reuse and two-peer forwarding. Physical handover and external TURN still need separate testing.
+
+## Avatar 0.12.0 · Classroom admission and adaptive SFU video
 
 [Previous report](phase13.md) · [License](../adr/0029-project-license.md) · [Admission](../adr/0030-signaling-admission.md) · [Simulcast](../adr/0031-two-video-layers.md) · [Reproduction](../../README.md#develop-and-verify)
 

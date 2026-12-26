@@ -1,7 +1,7 @@
-//! One private browser -> Rust Opus probe. Stdout is a pipe to the harness.
+//! One private browser -> Rust audio/video probe. Stdout is a pipe to the harness.
 use std::{sync::Arc, time::Duration};
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Stdin},
     sync::mpsc,
     time::timeout,
 };
@@ -35,22 +35,16 @@ impl PeerConnectionEventHandler for Handler {
     }
 }
 
-async fn exchange(
-    pc: &impl PeerConnection,
-    mut rx: mpsc::Receiver<Arc<dyn TrackRemote>>,
-) -> Option<()> {
+async fn negotiate(pc: &impl PeerConnection, input: &mut BufReader<Stdin>) -> Option<()> {
     let mut buf = Vec::new();
-    tokio::io::stdin()
-        .take(48000)
-        .read_to_end(&mut buf)
-        .await
-        .ok()?;
+    input.take(48000).read_until(b'\n', &mut buf).await.ok()?;
     if buf.len() >= 48000 {
         return None;
     }
     let offer: RTCSessionDescription = serde_json::from_slice(&buf).ok()?;
     let mut media = offer.sdp.lines().filter(|l| l.starts_with("m="));
     if !media.next()?.starts_with("m=audio ")
+        || !media.next()?.starts_with("m=video ")
         || media.next().is_some()
         || offer.sdp.contains("a=candidate:")
     {
@@ -71,19 +65,60 @@ async fn exchange(
     let mut pipe = tokio::io::stdout();
     pipe.write_all(&response).await.ok()?;
     pipe.flush().await.ok()?;
-    let track = rx.recv().await?;
+    Some(())
+}
+
+async fn packets(track: &Arc<dyn TrackRemote>) -> Option<()> {
     let mut count = 0;
+    let start = tokio::time::Instant::now();
+    let mut first = None;
     while let Some(event) = track.poll().await {
         if let TrackRemoteEvent::OnRtpPacket(pkt) = event
             && !pkt.payload.is_empty()
         {
             count += 1;
-            if count == 30 {
+            let timestamp = *first.get_or_insert(pkt.header.timestamp);
+            if count >= 30
+                && timestamp != pkt.header.timestamp
+                && start.elapsed() >= Duration::from_millis(150)
+            {
                 return Some(());
             }
         }
     }
     None
+}
+
+async fn exchange(
+    pc: &impl PeerConnection,
+    mut rx: mpsc::Receiver<Arc<dyn TrackRemote>>,
+) -> Option<()> {
+    let mut input = BufReader::new(tokio::io::stdin());
+    negotiate(pc, &mut input).await?;
+    let first = rx.recv().await?;
+    let second = rx.recv().await?;
+    if first.kind().await == second.kind().await {
+        return None;
+    }
+    let (a, b) = tokio::join!(packets(&first), packets(&second));
+    a.and(b)?;
+    let mut pipe = tokio::io::stdout();
+    pipe.write_all(b"received\n").await.ok()?;
+    pipe.flush().await.ok()?;
+    negotiate(pc, &mut input).await?;
+    // Drain media while the browser proves that the new pair is carrying traffic.
+    loop {
+        tokio::select! {
+            result = input.read_u8() => match result.ok()? {
+                b'1' => break,
+                _ => return None,
+            },
+            event = first.poll() => { event?; }
+            event = second.poll() => { event?; }
+        }
+    }
+    let (a, b) = tokio::join!(packets(&first), packets(&second));
+    a.and(b)
 }
 
 #[tokio::main(worker_threads = 2)]
@@ -93,7 +128,7 @@ async fn main() -> std::process::ExitCode {
     if std::io::stdout().is_terminal() {
         return ExitCode::FAILURE;
     }
-    let (tx, rx) = mpsc::channel(1);
+    let (tx, rx) = mpsc::channel(2);
     let mut settings = SettingEngine::default();
     settings.set_lite(true);
     settings.set_include_loopback_candidate(true);
@@ -110,7 +145,7 @@ async fn main() -> std::process::ExitCode {
     let Ok(Ok(pc)) = timeout(Duration::from_secs(5), builder.build()).await else {
         return ExitCode::FAILURE;
     };
-    let result = timeout(Duration::from_secs(15), exchange(&pc, rx)).await;
+    let result = timeout(Duration::from_secs(24), exchange(&pc, rx)).await;
     let closed = timeout(Duration::from_secs(3), pc.close()).await;
     match (result, closed) {
         (Ok(Some(())), Ok(Ok(()))) => ExitCode::SUCCESS,
