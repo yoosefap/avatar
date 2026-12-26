@@ -1,3 +1,4 @@
+import { fixture } from './route.mjs'
 import { chromium } from 'playwright-core'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
@@ -13,6 +14,7 @@ const exe = fileURLToPath(
   ),
 )
 const browsers = []
+let network
 let server
 let stage = 'startup'
 
@@ -155,8 +157,16 @@ async function sample(page) {
 
 try {
   const ends = [await endpoint(0), await endpoint(1)]
+  if (process.argv.includes('--network')) network = await fixture()
   server = spawn(exe, ['--pair'], {
     windowsHide: true,
+    env: {
+      ...process.env,
+      PROBE_BIND: '127.0.0.1',
+      PROBE_PUBLIC: undefined,
+      PROBE_PORTS: undefined,
+      ...network?.env,
+    },
     timeout: 46000,
     stdio: ['pipe', 'pipe', 'pipe'],
   })
@@ -176,6 +186,8 @@ try {
     const { value } = await lines.next()
     assert(value && value.length < 48000)
     const answer = JSON.parse(value)
+    stage = 'candidate mapping'
+    network?.route(answer, page === ends[1].page)
     const candidates = answer.sdp
       .split(/\r?\n/)
       .filter((l) => l.startsWith('a=candidate:'))
@@ -211,6 +223,37 @@ try {
   }
   stage = 'bidirectional media'
   await verify()
+  if (network) {
+    stage = 'RTCP repair'
+    const stats = () =>
+      ends[1].page.evaluate(async () => {
+        const rows = [...(await pc.getStats()).values()]
+        return {
+          nacks:
+            rows.find((s) => s.type === 'inbound-rtp' && s.kind === 'video')
+              ?.nackCount || 0,
+          sr: rows.some(
+            (s) => s.type === 'remote-outbound-rtp' && s.kind === 'video',
+          ),
+          rr: rows.some(
+            (s) => s.type === 'remote-inbound-rtp' && s.kind === 'video',
+          ),
+        }
+      })
+    const before = await stats()
+    network.drop()
+    for (let i = 0; i < 80; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      const feedback = await stats()
+      const repaired = network.repaired()
+      const ok =
+        repaired && feedback.nacks > before.nacks && feedback.sr && feedback.rr
+      if (i % 20 === 0 || ok) console.log({ ...feedback, repaired })
+      if (ok) break
+      assert(i < 79)
+    }
+    console.log('UDP range, mapped ICE, NACK repair and RTCP reports OK')
+  }
   stage = 'restart'
   const page = ends[0].page
   const offer = await page.evaluate(async () => {
@@ -265,6 +308,7 @@ try {
   console.error('Pair failed during', stage)
   process.exitCode = 1
 } finally {
+  network?.close()
   if (server?.exitCode === null) server.kill()
   await Promise.all(browsers.map((b) => b.close()))
 }

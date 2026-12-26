@@ -18,7 +18,9 @@ The second probe adds a VP8 track, renegotiates on the same connection, verifies
 
 The [two-peer probe](../../experiments/webrtc-020/README.md#two-way-forwarding) now forwards Opus and VP8 in both directions, checks playback before and after a one-sided ICE restart and verifies UDP port reuse after shutdown. [ADR 0034](../adr/0034-two-peer-probe.md) records the scope.
 
-Next exercise cancellation during gathering, a failed answer, restricted port ranges and public address mapping. Compare resource use against the original adapter before considering a production switch.
+The [network fixture](../../experiments/webrtc-020/README.md#network-and-feedback) covers bounded UDP binding, advertised IPv4 replacement, video NACK retransmission and RTCP reports. [ADR 0035](../adr/0035-udp-feedback.md) describes the transport constraints. Verify public reachability on a separate host before accepting deployment parity.
+
+Next exercise cancellation during gathering, a failed answer and publisher-side loss. Compare resource use against the original adapter before considering a production switch.
 
 Require parity for ICE-lite, configured interface, UDP port range, public address mapping, inbound connectivity checks and omission of remote candidate lines. Fail the experiment if a deployment constraint cannot be enforced. Document the missing API or upstream issue. Do not silently relax the network policy.
 

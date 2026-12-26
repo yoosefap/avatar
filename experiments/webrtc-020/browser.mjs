@@ -17,6 +17,12 @@ const browser = await chromium.launch({
 let stage = 'capture'
 const exe = 'avatar-webrtc-020' + (process.platform === 'win32' ? '.exe' : '')
 const path = fileURLToPath(new URL('./target/debug/' + exe, import.meta.url))
+const env = {
+  ...process.env,
+  PROBE_BIND: '127.0.0.1',
+  PROBE_PORTS: undefined,
+  PROBE_PUBLIC: undefined,
+}
 async function trial(mode) {
   let child
   stage = 'capture'
@@ -53,6 +59,7 @@ async function trial(mode) {
     })
     stage = 'answer'
     child = spawn(path, [], {
+      env,
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
       timeout: 32000,
@@ -154,6 +161,7 @@ try {
   stage = 'invalid input and teardown'
   for (const input of ['{}', 'x'.repeat(48000)]) {
     const invalid = spawnSync(path, {
+      env,
       input,
       windowsHide: true,
       timeout: 10000,

@@ -40,3 +40,25 @@ By default both processes use Chrome. To test Chrome with Edge in PowerShell, se
 The pair exchange allows 30 seconds for forwarding, one second for reading local descriptions, three seconds for close and up to 50 bind attempts spaced 20 ms apart. The parent limits the child to 46 seconds. A failure reports the stage and may print numeric samples. Increasing packet counts with stalled decoded frames indicate a receiver that has yet to resume decoding.
 
 This is a synthetic loopback check. Physical devices, TURN, group encryption and application integration need separate tests. See [ADR 0034](../../docs/adr/0034-two-peer-probe.md) and the [migration plan](../../docs/roadmap/webrtc-020.md).
+
+## Network and feedback
+
+Build the probe as above. Run the following from the repository root.
+
+```powershell
+node experiments/webrtc-020/pair.mjs --network
+```
+
+The fixture reserves the first port of an eight-port range. Both peers must select different remaining ports. Each answer must advertise the documentation address 192.0.2.24 with the expected port. The harness translates that address back to loopback before passing the answer to the browser. The restarting peer must keep its port.
+
+A local UDP relay drops one outgoing VP8 packet on the second leg. Within eight seconds the browser must report a new NACK, the relay must see the same payload type, sequence number, timestamp and SSRC again, and browser statistics must show remote sender and receiver reports for video. Look for `UDP range, mapped ICE, NACK repair and RTCP reports OK` followed by the normal playback and port reuse result.
+
+The standalone Rust child reads these settings once. The browser scripts override them for isolation. The production server has its own configuration.
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `PROBE_BIND` | One assigned unicast IPv4 address | 127.0.0.1 |
+| `PROBE_PORTS` | Inclusive range such as `42000-42015`, from 1024 to 65535, at most 256 ports | OS-selected |
+| `PROBE_PUBLIC` | Advertised IPv4 address for port-preserving NAT. Requires an explicit range | Bind address |
+
+Use an address assigned to the host or its NAT gateway. An advertised address alone cannot establish inbound reachability. If all ports are busy, peer construction fails. The pair requires at least two free ports. Keep signaling on private pipes. See [ADR 0035](../../docs/adr/0035-udp-feedback.md).

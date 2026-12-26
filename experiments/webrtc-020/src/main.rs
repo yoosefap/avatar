@@ -1,11 +1,14 @@
 //! Private loopback probes. Stdout is a pipe to the harness.
+mod network;
 mod pair;
+use network::Network;
 use std::{sync::Arc, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Stdin},
     sync::mpsc,
     time::timeout,
 };
+use webrtc::peer_connection::{Registry, configure_nack, configure_rtcp_reports};
 use webrtc::{
     media_stream::track_remote::{TrackRemote, TrackRemoteEvent},
     peer_connection::{
@@ -36,7 +39,11 @@ impl PeerConnectionEventHandler for Handler {
     }
 }
 
-async fn negotiate(pc: &impl PeerConnection, input: &mut BufReader<Stdin>) -> Option<String> {
+async fn negotiate(
+    net: &Network,
+    pc: &impl PeerConnection,
+    input: &mut BufReader<Stdin>,
+) -> Option<String> {
     let mut buf = Vec::new();
     input.take(48000).read_until(b'\n', &mut buf).await.ok()?;
     if buf.len() >= 48000 {
@@ -54,13 +61,14 @@ async fn negotiate(pc: &impl PeerConnection, input: &mut BufReader<Stdin>) -> Op
     pc.set_remote_description(offer).await.ok()?;
     let answer = pc.create_answer(None).await.ok()?;
     pc.set_local_description(answer).await.ok()?;
-    let local = loop {
+    let mut local = loop {
         let desc = pc.local_description().await?;
         if desc.sdp.contains("a=candidate:") {
             break desc;
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     };
+    local.sdp = net.advertise(&local.sdp).ok()?;
     let mut response = serde_json::to_vec(&local).ok()?;
     response.push(b'\n');
     let mut pipe = tokio::io::stdout();
@@ -91,11 +99,12 @@ async fn packets(track: &Arc<dyn TrackRemote>) -> Option<()> {
 }
 
 async fn exchange(
+    net: &Network,
     pc: &impl PeerConnection,
     mut rx: mpsc::Receiver<Arc<dyn TrackRemote>>,
 ) -> Option<()> {
     let mut input = BufReader::new(tokio::io::stdin());
-    negotiate(pc, &mut input).await?;
+    negotiate(net, pc, &mut input).await?;
     let first = rx.recv().await?;
     let second = rx.recv().await?;
     if first.kind().await == second.kind().await {
@@ -106,7 +115,7 @@ async fn exchange(
     let mut pipe = tokio::io::stdout();
     pipe.write_all(b"received\n").await.ok()?;
     pipe.flush().await.ok()?;
-    negotiate(pc, &mut input).await?;
+    negotiate(net, pc, &mut input).await?;
     // Drain media while the browser proves that the new pair is carrying traffic.
     loop {
         tokio::select! {
@@ -129,13 +138,20 @@ async fn main() -> std::process::ExitCode {
     if std::io::stdout().is_terminal() {
         return ExitCode::FAILURE;
     }
+    let net = match Network::from_env() {
+        Ok(net) => net,
+        Err(e) => {
+            eprintln!("Network configuration: {e:?}");
+            return ExitCode::FAILURE;
+        }
+    };
     if std::env::args().nth(1).as_deref() == Some("--pair") {
-        return pair::run().await;
+        return pair::run(&net).await;
     }
-    let Some((pc, rx)) = open().await else {
+    let Some((pc, rx)) = open(&net).await else {
         return ExitCode::FAILURE;
     };
-    let result = timeout(Duration::from_secs(24), exchange(&pc, rx)).await;
+    let result = timeout(Duration::from_secs(24), exchange(&net, &pc, rx)).await;
     let closed = timeout(Duration::from_secs(3), pc.close()).await;
     match (result, closed) {
         (Ok(Some(())), Ok(Ok(()))) => ExitCode::SUCCESS,
@@ -144,22 +160,36 @@ async fn main() -> std::process::ExitCode {
     }
 }
 
-async fn open() -> Option<(impl PeerConnection, mpsc::Receiver<Arc<dyn TrackRemote>>)> {
-    let (tx, rx) = mpsc::channel(2);
-    let mut settings = SettingEngine::default();
-    settings.set_lite(true);
-    settings.set_include_loopback_candidate(true);
-    let mut media = MediaEngine::default();
-    media.register_default_codecs().ok()?;
-    let builder = PeerConnectionBuilder::new()
-        .with_media_engine(media)
-        .with_setting_engine(settings)
-        .with_runtime(Arc::new(TokioRuntime))
-        .with_handler(Arc::new(Handler(tx)))
-        .with_udp_addrs(vec!["127.0.0.1:0"]);
-    let pc = timeout(Duration::from_secs(5), builder.build())
-        .await
-        .ok()?
-        .ok()?;
-    Some((pc, rx))
+async fn open(
+    net: &Network,
+) -> Option<(impl PeerConnection, mpsc::Receiver<Arc<dyn TrackRemote>>)> {
+    timeout(Duration::from_secs(5), async {
+        for port in net.ports.clone() {
+            let (tx, rx) = mpsc::channel(2);
+            let mut settings = SettingEngine::default();
+            settings.set_lite(true);
+            settings.set_include_loopback_candidate(true);
+            let mut media = MediaEngine::default();
+            media.register_default_codecs().ok()?;
+            let registry = configure_rtcp_reports(configure_nack(Registry::new(), &mut media));
+            let builder = PeerConnectionBuilder::new()
+                .with_media_engine(media)
+                .with_interceptor_registry(registry)
+                .with_setting_engine(settings)
+                .with_runtime(Arc::new(TokioRuntime))
+                .with_handler(Arc::new(Handler(tx)))
+                .with_udp_addrs(vec![std::net::SocketAddrV4::new(net.bind, port)]);
+            match builder.build().await {
+                Ok(pc) => return Some((pc, rx)),
+                Err(webrtc::error::Error::Io(e)) if e.0.kind() == std::io::ErrorKind::AddrInUse => {
+                    continue;
+                }
+                Err(_) => return None,
+            }
+        }
+        eprintln!("UDP range exhausted");
+        None
+    })
+    .await
+    .ok()?
 }

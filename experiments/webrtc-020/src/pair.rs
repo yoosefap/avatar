@@ -68,13 +68,14 @@ fn payload(sdp: &str, codec: &str) -> Option<u8> {
 }
 
 async fn prepare(
+    net: &Network,
     pc: &impl PeerConnection,
     input: &mut BufReader<Stdin>,
     base: u32,
 ) -> Option<[Output; 2]> {
     let mut audio = output(pc, RtpCodecKind::Audio, base).await?;
     let mut video = output(pc, RtpCodecKind::Video, base + 1).await?;
-    let answer = negotiate(pc, input).await?;
+    let answer = negotiate(net, pc, input).await?;
     audio.payload = payload(&answer, "opus/48000/2")?;
     video.payload = payload(&answer, "VP8/90000")?;
     Some([audio, video])
@@ -133,15 +134,45 @@ async fn forward(
     None
 }
 
+fn requests_keyframe(packet: &dyn rtc::rtcp::Packet, ssrc: u32) -> bool {
+    use rtc::rtcp::payload_feedbacks::full_intra_request::FullIntraRequest;
+    let item = packet.as_any();
+    item.downcast_ref::<PictureLossIndication>()
+        .is_some_and(|pli| pli.media_ssrc == ssrc)
+        || item
+            .downcast_ref::<FullIntraRequest>()
+            .is_some_and(|fir| fir.fir.iter().any(|entry| entry.ssrc == ssrc))
+}
+
+async fn feedback(
+    track: Arc<dyn TrackLocal>,
+    ssrc: u32,
+    refresh: Option<&AtomicBool>,
+) -> Option<()> {
+    use webrtc::media_stream::track_local::TrackLocalEvent;
+    let mut last = None;
+    while let Some(TrackLocalEvent::OnRtcpPacket(batch)) = track.poll().await {
+        let Some(flag) = refresh else { continue };
+        if batch.iter().any(|p| requests_keyframe(p.as_ref(), ssrc))
+            && last.is_none_or(|t: std::time::Instant| t.elapsed() >= Duration::from_millis(300))
+        {
+            flag.store(true, Ordering::Release);
+            last = Some(std::time::Instant::now());
+        }
+    }
+    None
+}
+
 async fn bridge(
+    net: &Network,
     dst: &impl PeerConnection,
     rx: mpsc::Receiver<Input>,
     input: &mut BufReader<Stdin>,
     other: &impl PeerConnection,
     other_rx: mpsc::Receiver<Input>,
 ) -> Option<()> {
-    let [a1, v1] = prepare(dst, input, 101).await?;
-    let [a2, v2] = prepare(other, input, 201).await?;
+    let [a1, v1] = prepare(net, dst, input, 101).await?;
+    let [a2, v2] = prepare(net, other, input, 201).await?;
     let (one, two) = tokio::join!(tracks(rx), tracks(other_rx));
     let [m1, c1] = one?;
     let [m2, c2] = two?;
@@ -156,7 +187,7 @@ async fn bridge(
             return None;
         }
         restarting.store(true, Ordering::Release);
-        let answer = negotiate(dst, input).await?;
+        let answer = negotiate(net, dst, input).await?;
         if payload(&answer, "opus/48000/2")? != ap1 || payload(&answer, "VP8/90000")? != vp1 {
             return None;
         }
@@ -173,7 +204,17 @@ async fn bridge(
         }
         (input.read_u8().await.ok()? == b'1').then_some(())
     };
+    let reports = {
+        let rt1 = feedback(a1.track.clone(), a1.ssrc, None);
+        let rt2 = feedback(a2.track.clone(), a2.ssrc, None);
+        let rt3 = feedback(v1.track.clone(), v1.ssrc, Some(&second));
+        let rt4 = feedback(v2.track.clone(), v2.ssrc, Some(&first));
+        async move {
+            tokio::select! {r=rt1=>r,r=rt2=>r,r=rt3=>r,r=rt4=>r}
+        }
+    };
     tokio::select! {
+        result = reports => result,
         result = forward(m1,a2,ap1,None,&uninterrupted) => result,
         result = forward(c1,v2,vp1,Some(&first),&uninterrupted) => result,
         result = forward(m2,a1,ap2,None,&restarting) => result,
@@ -182,23 +223,24 @@ async fn bridge(
     }
 }
 
-fn loopback_port(sdp: &str) -> Option<u16> {
+fn local_port(sdp: &str, bind: std::net::Ipv4Addr) -> Option<u16> {
     sdp.lines().find_map(|line| {
         let mut fields = line.strip_prefix("a=candidate:")?.split_whitespace();
-        if !fields.nth(2)?.eq_ignore_ascii_case("udp") || fields.nth(1)? != "127.0.0.1" {
+        if !fields.nth(2)?.eq_ignore_ascii_case("udp")
+            || fields.nth(1)?.parse::<std::net::Ipv4Addr>().ok()? != bind
+        {
             return None;
         }
         fields.next()?.parse().ok().filter(|port| *port != 0)
     })
 }
 
-async fn released(ports: [u16; 2]) -> bool {
+async fn released(net: &Network, ports: [u16; 2]) -> bool {
     if ports[0] == ports[1] {
         return false;
     }
     for _ in 0..50 {
-        let sockets =
-            ports.map(|port| std::net::UdpSocket::bind((std::net::Ipv4Addr::LOCALHOST, port)));
+        let sockets = ports.map(|port| std::net::UdpSocket::bind((net.bind, port)));
         if sockets.iter().all(Result::is_ok) {
             return true;
         }
@@ -208,23 +250,30 @@ async fn released(ports: [u16; 2]) -> bool {
     false
 }
 
-pub(super) async fn run() -> ExitCode {
-    let Some((a, rx)) = open().await else {
+pub(super) async fn run(net: &Network) -> ExitCode {
+    let Some((a, rx)) = open(net).await else {
         return ExitCode::FAILURE;
     };
-    let Some((b, other)) = open().await else {
+    let Some((b, other)) = open(net).await else {
         let _ = timeout(Duration::from_secs(3), a.close()).await;
         return ExitCode::FAILURE;
     };
     let result = timeout(
         Duration::from_secs(30),
-        bridge(&a, rx, &mut BufReader::new(tokio::io::stdin()), &b, other),
+        bridge(
+            net,
+            &a,
+            rx,
+            &mut BufReader::new(tokio::io::stdin()),
+            &b,
+            other,
+        ),
     )
     .await;
     let ports = timeout(Duration::from_secs(1), async {
         Some([
-            loopback_port(&a.local_description().await?.sdp)?,
-            loopback_port(&b.local_description().await?.sdp)?,
+            local_port(&a.local_description().await?.sdp, net.bind)?,
+            local_port(&b.local_description().await?.sdp, net.bind)?,
         ])
     })
     .await;
@@ -236,7 +285,7 @@ pub(super) async fn run() -> ExitCode {
     if matches!(result, Ok(Some(())))
         && matches!(closed, Ok((Ok(()), Ok(()))))
         && let Ok(Some(ports)) = ports
-        && released(ports).await
+        && released(net, ports).await
     {
         ExitCode::SUCCESS
     } else {
@@ -248,11 +297,33 @@ pub(super) async fn run() -> ExitCode {
 mod tests {
     use super::*;
     #[test]
+    fn refresh_only_the_requested_sender() {
+        use rtc::rtcp::payload_feedbacks::full_intra_request::{FirEntry, FullIntraRequest};
+        let pli = PictureLossIndication {
+            sender_ssrc: 2,
+            media_ssrc: 3,
+        };
+        let fir = FullIntraRequest {
+            sender_ssrc: 2,
+            media_ssrc: 0,
+            fir: vec![FirEntry {
+                ssrc: 3,
+                ..Default::default()
+            }],
+        };
+        for packet in [&pli as &dyn rtc::rtcp::Packet, &fir] {
+            assert!(requests_keyframe(packet, 3));
+            assert!(!requests_keyframe(packet, 2));
+        }
+    }
+
+    #[test]
     fn maps_negotiated_codecs_and_only_local_udp() {
         let mapping = "a=rtpmap:109 OPUS/48000/2\r\na=rtpmap:120 vp8/90000\r\n";
         assert_eq!(payload(mapping, "opus/48000/2"), Some(109));
         assert_eq!(payload(mapping, "VP8/90000"), Some(120));
         assert_eq!(payload(mapping, "VP9/90000"), None);
+        let loopback_port = |s: &str| local_port(s, std::net::Ipv4Addr::LOCALHOST);
         let candidate = "a=candidate:1 1 UDP 42 127.0.0.1 42001 typ host";
         assert_eq!(loopback_port(candidate), Some(42001));
         assert_eq!(loopback_port(&candidate.replace("UDP", "tcp")), None);

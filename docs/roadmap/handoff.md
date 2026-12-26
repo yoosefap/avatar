@@ -2,6 +2,10 @@
 
 ## Main after 0.12.0
 
+The standalone [0.20 network probe](../../experiments/webrtc-020/README.md#network-and-feedback) passed on Windows with synthetic Chrome media. Both peers skipped the reserved port and advertised the test IPv4 address. The second browser sent a video NACK after one deliberate drop. The relay observed the matching retransmission and Chrome reported both remote RTCP report types. Playback resumed after ICE restart and both ports were reusable. Five Rust tests include complete port exhaustion and SSRC filtering.
+
+One early run stopped at the answer stage without enough evidence to identify the cause. The fixture now checks three adjacent ports before reserving the first. Public routing remains untested. Next exercise real one-to-one NAT, publisher-side loss and cancellation during gathering. See [ADR 0035](../adr/0035-udp-feedback.md).
+
 The [recovery changes](../adr/0033-recovery-timing.md) apply to source builds after tag v0.12.0. On Windows with synthetic Chrome 159 media and private Coturn UDP, each cell below shows the larger of the two endpoints' longest observed gaps in milliseconds. Three runs used the released binary followed by three runs with the rebuilt server and client.
 
 | Counter | 0.12.0 runs | Updated runs | Median before → after |
@@ -14,7 +18,7 @@ These are local direct-call counter gaps with deliberate UDP mapping loss. Polli
 
 The [0.20 probe](../../experiments/webrtc-020/README.md#two-way-forwarding) passed two-way synthetic Opus and VP8 on Windows with Chrome to Chrome and Chrome to Edge. Each browser identified the other tone and color with advancing audio output, decoded and displayed frames before and after one forced ICE restart. Rust rebound both UDP ports simultaneously after close. Invalid restart and cancellation before confirmation passed in the ingress harness.
 
-Early runs received audio packets without playout until the harness attached a playback element. After restart, video packet counts could rise while decoded frames stalled. Bounded keyframe requests to both senders after path confirmation restored playback in the tested cases. See [ADR 0034](../adr/0034-two-peer-probe.md). The server still uses 0.17.4. Next test gathering cancellation, failed answers, constrained UDP binding and address mapping. Physical handover and external TURN remain unverified on 0.20.
+Early runs received audio packets without playout until the harness attached a playback element. After restart, video packet counts could rise while decoded frames stalled. Bounded keyframe requests to both senders after path confirmation restored playback in the tested cases. See [ADR 0034](../adr/0034-two-peer-probe.md). The server still uses 0.17.4. Physical handover and external TURN remain unverified on 0.20.
 
 ## Avatar 0.12.0 · Classroom admission and adaptive SFU video
 
