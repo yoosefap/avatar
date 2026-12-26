@@ -7,14 +7,16 @@ license.workspace = true
 repository.workspace = true
 
 [features]
-rtc020 = ["dep:webrtc020", "dep:rtc"]
+default = ["rtc020"]
+rtc020 = ["dep:webrtc020","dep:rtc"]
+legacy = ["dep:webrtc"]
 
 [dependencies]
 webrtc020 = { package = "webrtc", version = "=0.20.0", default-features = false, features = ["runtime-tokio"], optional = true }
 rtc = { version = "=0.20.5", optional = true }
 avatar-network.workspace = true
 anyhow.workspace = true
-webrtc.workspace = true
+webrtc = { workspace = true, optional = true }
 async-trait = "0.1"
 tokio.workspace = true
 
@@ -23,4 +25,5 @@ axum.workspace = true
 
 [[example]]
 name = "echo"
+required-features = ["legacy"]
 path = "../../experiments/webrtc-rs-prototype/main.rs"

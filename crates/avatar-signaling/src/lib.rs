@@ -2,7 +2,14 @@
 pub mod admission;
 use admission::{Admission, Pending, Seat};
 use avatar_core::{Action, CAPACITY, Join, id};
-use avatar_sfu::{self as media, Counters, Feed};
+#[cfg(not(feature = "rtc020"))]
+use avatar_sfu::legacy::{Feed, VideoGate};
+#[cfg(feature = "rtc020")]
+use avatar_sfu::rtc020::{Feed, Session as Peer, VideoGate};
+use avatar_sfu::{self as media, Counters};
+#[cfg(feature = "rtc020")]
+use avatar_transport::rtc020 as transport;
+#[cfg(not(feature = "rtc020"))]
 use avatar_transport::{self as transport, Peer};
 use std::sync::{
     Arc,
@@ -43,10 +50,11 @@ async fn send(ws: &mut WebSocket, v: Value) -> Result<()> {
     Ok(())
 }
 struct Link {
+    #[cfg(not(feature = "rtc020"))]
     route: transport::Route,
     _slot: tokio::sync::OwnedSemaphorePermit,
     pc: Peer,
-    gate: Option<media::VideoGate>,
+    gate: Option<VideoGate>,
     video: bool,
     layered: bool,
 }
@@ -83,22 +91,41 @@ impl Session {
             ensure!(up || !room.classroom || publisher.allowed, "listener");
             (publisher.feed.clone(), room.reserve_link()?)
         };
-        let route = transport::Route::new(self.app.stats.skipped.clone());
-        let pc = transport::open_routed(self.app.network.media, up && layered, &route).await?;
-        let link = self.peers.entry(target).or_insert_with(|| Link {
-            route,
-            _slot: slot,
-            pc: pc.clone(),
-            gate: None,
-            video,
-            layered,
-        });
-        if up {
-            feed.publish(&pc, self.app.stats.clone())?;
-        } else {
-            link.gate = feed.subscribe(&pc, video, layered).await?;
+        #[cfg(feature = "rtc020")]
+        {
+            let net = transport::Network::from_policy(self.app.network.media)
+                .map_err(|_| anyhow::anyhow!("invalid network configuration"))?;
+            let (pc, rx) = transport::open(&net).await?;
+            let link = self.peers.entry(target).or_insert_with(|| Link {
+                pc: Peer::new(pc, feed),
+                _slot: slot,
+                gate: None,
+                video,
+                layered,
+            });
+            let (answer, gate) = link.pc.start(rx, sdp, up, self.app.stats.clone()).await?;
+            link.gate = gate;
+            Ok(answer)
         }
-        transport::answer(&pc, sdp).await
+        #[cfg(not(feature = "rtc020"))]
+        {
+            let route = transport::Route::new(self.app.stats.skipped.clone());
+            let pc = transport::open_routed(self.app.network.media, up && layered, &route).await?;
+            let link = self.peers.entry(target).or_insert_with(|| Link {
+                route,
+                _slot: slot,
+                pc: pc.clone(),
+                gate: None,
+                video,
+                layered,
+            });
+            if up {
+                feed.publish(&pc, self.app.stats.clone())?;
+            } else {
+                link.gate = feed.subscribe(&pc, video, layered).await?;
+            }
+            transport::answer(&pc, sdp).await
+        }
     }
     async fn action(&mut self, ws: &mut WebSocket, text: &str) -> Result<bool> {
         let Ok(action) = serde_json::from_str::<Action>(text) else {
@@ -140,6 +167,9 @@ impl Session {
                         == link.layered,
                     "restart changed layers"
                 );
+                #[cfg(feature = "rtc020")]
+                let answer = link.pc.restart(sdp).await?;
+                #[cfg(not(feature = "rtc020"))]
                 let answer =
                     timeout(Duration::from_secs(10), link.route.restart(&link.pc, sdp)).await??;
                 send(

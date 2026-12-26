@@ -16,15 +16,42 @@ pub struct Network {
 
 impl Network {
     pub fn from_policy(media: avatar_network::Media) -> Result<Self, ConfigError> {
-        let bind = media.interface.ok_or(ConfigError::Address)?;
+        // UDP connect performs a local route lookup without sending a datagram.
+        let bind = media.interface.unwrap_or_else(|| {
+            let route = || {
+                let socket = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+                socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
+                match socket.local_addr().ok()?.ip() {
+                    std::net::IpAddr::V4(ip) => Some(ip),
+                    _ => None,
+                }
+            };
+            route().unwrap_or(Ipv4Addr::LOCALHOST)
+        });
+        if media.advertised.is_some() && media.interface.is_none() {
+            return Err(ConfigError::Address);
+        }
         let ports = media.ports.map(|(lo, hi)| format!("{lo}-{hi}"));
         let public = media.advertised.map(|ip| ip.to_string());
-        Self::parse(&bind.to_string(), ports.as_deref(), public.as_deref())
+        Self::parse_range(
+            &bind.to_string(),
+            ports.as_deref(),
+            public.as_deref(),
+            u16::MAX,
+        )
     }
     pub fn parse(
         bind: &str,
         ports: Option<&str>,
         public: Option<&str>,
+    ) -> Result<Self, ConfigError> {
+        Self::parse_range(bind, ports, public, 256)
+    }
+    fn parse_range(
+        bind: &str,
+        ports: Option<&str>,
+        public: Option<&str>,
+        max_ports: u16,
     ) -> Result<Self, ConfigError> {
         let address = |raw: &str| {
             raw.parse::<Ipv4Addr>()
@@ -46,7 +73,7 @@ impl Network {
             let (lo, hi) = raw.split_once('-').ok_or(ConfigError::PortRange)?;
             let port = |s: &str| s.parse::<u16>().map_err(|_| ConfigError::PortRange);
             let (lo, hi) = (port(lo)?, port(hi)?);
-            if lo < 1024 || hi < lo || hi - lo >= 256 {
+            if lo < 1024 || hi < lo || hi - lo >= max_ports {
                 return Err(ConfigError::PortRange);
             }
             lo..=hi
@@ -108,6 +135,20 @@ mod tests {
         pc.close().await.unwrap();
     }
 
+    #[test]
+    fn production_range_and_public_mapping() {
+        let net = Network::from_policy(avatar_network::Media {
+            interface: Some(Ipv4Addr::new(10, 0, 0, 2)),
+            advertised: Some(Ipv4Addr::new(203, 0, 113, 8)),
+            ports: Some((50000, 50511)),
+        })
+        .unwrap();
+        assert_eq!(
+            net.advertise("a=candidate:1 1 UDP 42 10.0.0.2 50511 typ host\r\n")
+                .unwrap(),
+            "a=candidate:1 1 UDP 42 203.0.113.8 50511 typ host\r\n"
+        );
+    }
     #[test]
     fn rejects_bad_configuration() {
         for raw in ["0-0", "1024-1023", "4000-4256", "65534-65536", "1", ""] {

@@ -13,9 +13,9 @@ repository = "https://github.com/yoosefap/avatar"
 avatar-network = { path = "crates/avatar-network" }
 avatar-core = { path = "crates/avatar-core" }
 avatar-room = { path = "crates/avatar-room" }
-avatar-transport = { path = "crates/avatar-transport" }
-avatar-sfu = { path = "crates/avatar-sfu" }
-avatar-signaling = { path = "crates/avatar-signaling" }
+avatar-transport = { path = "crates/avatar-transport", default-features = false }
+avatar-sfu = { path = "crates/avatar-sfu", default-features = false }
+avatar-signaling = { path = "crates/avatar-signaling", default-features = false }
 axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }

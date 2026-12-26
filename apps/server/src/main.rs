@@ -77,12 +77,12 @@ async fn metrics(State(app): State<App>, headers: axum::http::HeaderMap) -> Resp
     let count: usize = rooms.values().map(|r| r.members.len()).sum();
     let links: usize = rooms.values().map(Room::active_links).sum();
     format!(
-        "rtc_pending_ws {}\nrtc_rooms {}\nrtc_members {count}\nrtc_sfu_links {links}\nrtc_session_resumes_total {}\nrtc_ingress_packets_total {}\nrtc_ingress_payload_bytes_total {}\nrtc_write_errors_total {}\nrtc_rtp_waiting_for_pair_total {}\n",
+        "rtc_pending_ws {}\nrtc_rooms {}\nrtc_members {count}\nrtc_sfu_links {links}\nrtc_session_resumes_total {}\nrtc_ingress_packets_total {}\nrtc_ingress_payload_bytes_total {}\nrtc_write_errors_total {}\nrtc_rtp_waiting_for_pair_total {}\nrtc_subscriber_lag_drops_total {}\n",
         app.admission.pending(), rooms.len(),
         app.resumed.load(Relaxed),
         app.stats.packets.load(Relaxed),
         app.stats.bytes.load(Relaxed),
-        app.stats.errors.load(Relaxed),app.stats.skipped.load(Relaxed)
+        app.stats.errors.load(Relaxed),app.stats.skipped.load(Relaxed),app.stats.lagged.load(Relaxed)
     ).into_response()
 }
 async fn guard(State(origins): State<Vec<String>>, req: Request, next: Next) -> Response {

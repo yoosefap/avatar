@@ -6,6 +6,18 @@ on:
 permissions:
   contents: read
 jobs:
+  legacy:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: cargo test --locked -p avatar-transport -p avatar-sfu --no-default-features --features legacy
+      - run: cargo build --locked -p avatar-server --no-default-features --features legacy
+      - run: node scripts/run-test.mjs
   transport-probe:
     runs-on: windows-latest
     timeout-minutes: 20
@@ -41,11 +53,19 @@ jobs:
       - run: cargo build --locked
       - run: ./tests/tls.ps1
       - run: cargo build --release --locked
+      - name: Verify the default server has only the 0.20 WebRTC engine
+        shell: pwsh
+        run: |
+          $tree = cargo tree --locked -p avatar-server --edges normal --prefix none
+          if ($LASTEXITCODE -ne 0 -or !($tree -match '^webrtc v0\.20\.') -or ($tree -match '^webrtc v(?!0\.20\.)')) {
+            throw 'Unexpected WebRTC engine selection'
+          }
       - run: node --test tests/quality.mjs tests/field.mjs tests/continuity.mjs tests/local-udp.mjs
       - run: cargo build --locked --example compare
       - run: cargo build --locked --example relay
         id: fixture
       - run: node tests/turn.mjs --release
+      - run: node tests/turn.mjs --release --isolation
       - run: ./target/debug/examples/compare.exe .lab/turn-side-0.json .lab/turn-side-1.json
       - run: node tests/turn.mjs --release --audio
       - run: node tests/turn.mjs --release --audio --severe

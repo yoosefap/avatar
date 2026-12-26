@@ -1,6 +1,6 @@
 # Browser ingress and forwarding on webrtc 0.20
 
-This standalone Tokio harness enables the optional `rtc020` feature in [avatar-transport](../../crates/avatar-transport/src/rtc020/mod.rs) and [avatar-sfu](../../crates/avatar-sfu/src/rtc020.rs). It uses the project room policy and its own lockfile. The production server continues to use 0.17.4.
+This standalone Tokio harness uses the default `rtc020` feature in [avatar-transport](../../crates/avatar-transport/src/rtc020/mod.rs) and [avatar-sfu](../../crates/avatar-sfu/src/rtc020.rs). It uses the project room policy and its own lockfile. The main server selects 0.20 by default. See the [rollback instructions](../../docs/roadmap/webrtc-020.md#build-and-roll-back).
 
 From the project root on a computer with Chrome, Rust and Node installed, run the following commands.
 
@@ -71,4 +71,4 @@ Run the same `node experiments/webrtc-020/pair.mjs --network` command after the 
 
 Both pair modes create a classroom with two reserved links. A student cannot authorize themselves. Incoming packets must be skipped before the teacher grants permission. The fixture revokes permission during the teacher's ICE restart, checks that the student's forwarding counter stops, grants permission again and requires progress. It finally removes the student and requires blocked traffic before shutdown.
 
-The harness uses one subscriber per feed and private signaling. It does not expose a server flag. See [ADR 0036](../../docs/adr/0036-publisher-recovery.md) for buffering limits and the remaining production gates.
+The harness uses one subscriber per feed and private signaling. Use `node tests/turn.mjs --release --isolation` for the multi-viewer server fixture. See [ADR 0036](../../docs/adr/0036-publisher-recovery.md) for buffering limits and the remaining production gates.

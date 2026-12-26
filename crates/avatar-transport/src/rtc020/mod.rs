@@ -1,7 +1,8 @@
-//! Opt-in Tokio adapter. Concrete peer and track handles stay inside the transport.
+//! Tokio adapter. Concrete peer and track handles stay inside the transport.
+mod feedback;
 mod network;
 pub use network::{ConfigError, Network};
-use rtc::interceptor::{NackGeneratorBuilder, NackResponderBuilder};
+use rtc::interceptor::NackGeneratorBuilder;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::{sync::Arc, time::Duration};
 use tokio::{sync::mpsc, time::timeout};
@@ -20,7 +21,8 @@ pub use webrtc020::peer_connection::RTCSessionDescription;
 use rtc::{
     rtcp::payload_feedbacks::picture_loss_indication::PictureLossIndication,
     rtp_transceiver::rtp_sender::{
-        RTCPFeedback, RTCRtpCodec, RTCRtpCodingParameters, RTCRtpEncodingParameters, RtpCodecKind,
+        RTCPFeedback, RTCRtpCodec, RTCRtpCodecParameters, RTCRtpCodingParameters,
+        RTCRtpEncodingParameters, RtpCodecKind,
     },
 };
 use webrtc::media_stream::{
@@ -30,12 +32,13 @@ use webrtc::media_stream::{
 
 type Input = Arc<dyn TrackRemote>;
 pub struct Output {
+    reports: tokio::sync::Mutex<mpsc::Receiver<Feedback>>,
     track: Arc<dyn TrackLocal>,
     ssrc: u32,
     payload: u8,
 }
 
-async fn output(pc: &dyn PeerConnection, kind: RtpCodecKind, ssrc: u32) -> Option<Output> {
+async fn output(pc: &Peer, kind: RtpCodecKind, ssrc: u32) -> Option<Output> {
     let (mime_type, clock_rate, channels) = match kind {
         RtpCodecKind::Audio => ("audio/opus", 48000, 2),
         RtpCodecKind::Video => ("video/VP8", 90000, 0),
@@ -57,13 +60,14 @@ async fn output(pc: &dyn PeerConnection, kind: RtpCodecKind, ssrc: u32) -> Optio
     };
     let track = Arc::new(TrackLocalStaticRTP::new(MediaStreamTrack::new(
         "remote".into(),
-        kind.to_string(),
+        format!("{kind}-{ssrc}"),
         kind.to_string(),
         kind,
         vec![coding],
     )));
-    pc.add_track(track.clone()).await.ok()?;
+    pc.inner.add_track(track.clone()).await.ok()?;
     Some(Output {
+        reports: tokio::sync::Mutex::new(pc.routes.register(ssrc)?),
         track,
         ssrc,
         payload: 0,
@@ -94,11 +98,14 @@ pub enum Error {
     Payload,
 }
 pub struct Peer {
+    routes: feedback::Routes,
     inner: Box<dyn PeerConnection>,
     net: Network,
+    ready: Arc<AtomicBool>,
 }
 pub struct Incoming(mpsc::Receiver<Input>);
 pub struct Source(Input);
+#[derive(Clone)]
 pub struct Packet(rtc::rtp::Packet);
 pub struct Outputs(pub Output, pub Output);
 impl Outputs {
@@ -120,16 +127,69 @@ pub fn matches_payloads(answer: &str, expected: [u8; 2]) -> bool {
     payload(answer, "opus/48000/2") == Some(expected[0])
         && payload(answer, "VP8/90000") == Some(expected[1])
 }
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "media transport {self:?}")
+    }
+}
+impl std::error::Error for Error {}
+pub fn codecs(sdp: &str) -> Result<Vec<u8>, Error> {
+    sdp.split("\nm=")
+        .skip(1)
+        .map(|section| {
+            let name = if section.starts_with("audio ") {
+                "opus/48000/2"
+            } else {
+                "VP8/90000"
+            };
+            payload(section.trim_end_matches('\r'), name).ok_or(Error::Payload)
+        })
+        .collect()
+}
 impl Peer {
+    pub fn readiness(&self) -> Arc<AtomicBool> {
+        self.ready.clone()
+    }
+    pub async fn subscribe(&self, count: usize) -> Result<Vec<Output>, Error> {
+        if !(1..=3).contains(&count) {
+            return Err(Error::Track);
+        }
+        let mut tracks = Vec::new();
+        for i in 0..count {
+            let kind = if i == 0 {
+                RtpCodecKind::Audio
+            } else {
+                RtpCodecKind::Video
+            };
+            tracks.push(
+                output(self, kind, 1001 + i as u32)
+                    .await
+                    .ok_or(Error::Track)?,
+            );
+        }
+        Ok(tracks)
+    }
+    pub async fn answer_sdp(&self, sdp: &str) -> Result<String, Error> {
+        if sdp.len() >= 48000 {
+            return Err(Error::Negotiation);
+        }
+        let filtered = sdp
+            .lines()
+            .filter(|l| !l.starts_with("a=candidate:"))
+            .map(|l| format!("{l}\r\n"))
+            .collect();
+        let offer = RTCSessionDescription::offer(filtered).map_err(|_| Error::Negotiation)?;
+        Ok(self.answer(offer).await?.sdp)
+    }
     pub async fn outputs(&self, base: u32) -> Result<Outputs, Error> {
         if base == 0 || base == u32::MAX {
             return Err(Error::Track);
         }
         Ok(Outputs(
-            output(self.inner.as_ref(), RtpCodecKind::Audio, base)
+            output(self, RtpCodecKind::Audio, base)
                 .await
                 .ok_or(Error::Track)?,
-            output(self.inner.as_ref(), RtpCodecKind::Video, base + 1)
+            output(self, RtpCodecKind::Video, base + 1)
                 .await
                 .ok_or(Error::Track)?,
         ))
@@ -160,8 +220,8 @@ impl Peer {
         let pc = &self.inner;
         let mut media = offer.sdp.lines().filter(|l| l.starts_with("m="));
         if !media.next()?.starts_with("m=audio ")
-            || !media.next()?.starts_with("m=video ")
-            || media.next().is_some()
+            || media.clone().count() > 2
+            || media.any(|m| !m.starts_with("m=video "))
             || offer.sdp.contains("a=candidate:")
         {
             return None;
@@ -182,6 +242,10 @@ impl Peer {
     }
 }
 impl Incoming {
+    pub async fn next_source(&mut self) -> Option<(bool, Source)> {
+        let track = self.0.recv().await?;
+        Some((track.kind().await == RtpCodecKind::Video, Source(track)))
+    }
     pub async fn tracks(mut self) -> Result<[Source; 2], Error> {
         let a = self.0.recv().await.ok_or(Error::Track)?;
         let b = self.0.recv().await.ok_or(Error::Track)?;
@@ -193,6 +257,13 @@ impl Incoming {
     }
 }
 impl Packet {
+    pub fn rid(&self, id: u8) -> Option<bool> {
+        match self.0.header.get_extension(id)?.as_ref() {
+            b"q" => Some(true),
+            b"f" => Some(false),
+            _ => None,
+        }
+    }
     pub fn sequence(&self) -> u16 {
         self.0.header.sequence_number
     }
@@ -231,6 +302,9 @@ impl Source {
     }
 }
 impl Output {
+    pub fn bind(&mut self, pt: u8) {
+        self.payload = pt
+    }
     pub async fn send(&self, packet: Packet) -> Result<(), Error> {
         if self.payload == 0 {
             return Err(Error::Payload);
@@ -249,11 +323,20 @@ impl Output {
 
         self.track.write_rtp(pkt).await.map_err(|_| Error::Write)
     }
-    pub async fn reports(&self, refresh: Option<&AtomicBool>) -> Result<(), Error> {
-        feedback(self.track.clone(), self.ssrc, refresh)
-            .await
-            .ok_or(Error::Closed)
+    pub async fn feedback(&self) -> Result<Feedback, Error> {
+        let mut rx = self.reports.lock().await;
+        loop {
+            tokio::select! {
+                item=rx.recv()=>return item.ok_or(Error::Closed),
+                report=self.track.poll()=>{report.ok_or(Error::Closed)?;}
+            }
+        }
     }
+}
+#[derive(Default)]
+pub struct Feedback {
+    pub refresh: bool,
+    pub missing: Vec<u16>,
 }
 fn requests_keyframe(packet: &dyn rtc::rtcp::Packet, ssrc: u32) -> bool {
     use rtc::rtcp::payload_feedbacks::full_intra_request::FullIntraRequest;
@@ -263,25 +346,6 @@ fn requests_keyframe(packet: &dyn rtc::rtcp::Packet, ssrc: u32) -> bool {
         || item
             .downcast_ref::<FullIntraRequest>()
             .is_some_and(|fir| fir.fir.iter().any(|entry| entry.ssrc == ssrc))
-}
-
-async fn feedback(
-    track: Arc<dyn TrackLocal>,
-    ssrc: u32,
-    refresh: Option<&AtomicBool>,
-) -> Option<()> {
-    use webrtc::media_stream::track_local::TrackLocalEvent;
-    let mut last = None;
-    while let Some(TrackLocalEvent::OnRtcpPacket(batch)) = track.poll().await {
-        let Some(flag) = refresh else { continue };
-        if batch.iter().any(|p| requests_keyframe(p.as_ref(), ssrc))
-            && last.is_none_or(|t: std::time::Instant| t.elapsed() >= Duration::from_millis(300))
-        {
-            flag.store(true, Ordering::Release);
-            last = Some(std::time::Instant::now());
-        }
-    }
-    None
 }
 
 fn local_port(sdp: &str, bind: std::net::Ipv4Addr) -> Option<u16> {
@@ -296,9 +360,19 @@ fn local_port(sdp: &str, bind: std::net::Ipv4Addr) -> Option<u16> {
     })
 }
 
-struct Handler(mpsc::Sender<Arc<dyn TrackRemote>>);
+struct Handler(mpsc::Sender<Arc<dyn TrackRemote>>, Arc<AtomicBool>);
 #[async_trait::async_trait]
 impl PeerConnectionEventHandler for Handler {
+    async fn on_ice_connection_state_change(
+        &self,
+        state: webrtc::peer_connection::RTCIceConnectionState,
+    ) {
+        use webrtc::peer_connection::RTCIceConnectionState as Ice;
+        self.1.store(
+            matches!(state, Ice::Connected | Ice::Completed),
+            Ordering::Release,
+        );
+    }
     async fn on_track(&self, track: Arc<dyn TrackRemote>) {
         let _ = self.0.try_send(track);
     }
@@ -306,13 +380,46 @@ impl PeerConnectionEventHandler for Handler {
 
 pub async fn open(net: &Network) -> Result<(Peer, Incoming), Error> {
     timeout(Duration::from_secs(5), async {
-        for port in net.ports.clone() {
+        // Rotate the first attempt so adjacent subscribers avoid the same busy prefix.
+        static CURSOR: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let count = net.ports.clone().count();
+        let start = CURSOR.fetch_add(1, Ordering::Relaxed) % count;
+        for port in net.ports.clone().cycle().skip(start).take(count) {
             let (tx, rx) = mpsc::channel(2);
             let mut settings = SettingEngine::default();
             settings.set_lite(true);
             settings.set_include_loopback_candidate(true);
             let mut media = MediaEngine::default();
-            media.register_default_codecs().map_err(|_| Error::Build)?;
+            let ready = Arc::new(AtomicBool::new(false));
+            for (kind, mime, rate, channels, pt, fmtp) in [
+                (
+                    RtpCodecKind::Audio,
+                    "audio/opus",
+                    48000,
+                    2,
+                    111,
+                    "minptime=10;useinbandfec=1",
+                ),
+                (RtpCodecKind::Video, "video/VP8", 90000, 0, 96, ""),
+            ] {
+                media
+                    .register_codec(
+                        RTCRtpCodecParameters {
+                            payload_type: pt,
+                            rtp_codec: RTCRtpCodec {
+                                mime_type: mime.into(),
+                                clock_rate: rate,
+                                channels,
+                                sdp_fmtp_line: fmtp.into(),
+                                ..Default::default()
+                            },
+                        },
+                        kind,
+                    )
+                    .map_err(|_| Error::Build)?;
+            }
+            webrtc::peer_connection::configure_simulcast_extension_headers(&mut media)
+                .map_err(|_| Error::Build)?;
             let registry = configure_rtcp_reports({
                 for parameter in ["", "pli"] {
                     media.register_feedback(
@@ -323,22 +430,23 @@ pub async fn open(net: &Network) -> Result<(Peer, Incoming), Error> {
                         RtpCodecKind::Video,
                     );
                 }
-                Registry::new()
-                    .with(
-                        NackGeneratorBuilder::new()
-                            .with_size(128)
-                            .with_interval(Duration::from_millis(40))
-                            .with_max_nacks_per_packet(3)
-                            .build(),
-                    )
-                    .with(NackResponderBuilder::new().build())
+                Registry::new().with(
+                    NackGeneratorBuilder::new()
+                        .with_size(128)
+                        .with_interval(Duration::from_millis(40))
+                        .with_max_nacks_per_packet(3)
+                        .build(),
+                )
             });
+            let routes = feedback::Routes::default();
+            let tap = routes.clone();
+            let registry = registry.with(move |inner| feedback::Tap { inner, routes: tap });
             let builder = PeerConnectionBuilder::new()
                 .with_media_engine(media)
                 .with_interceptor_registry(registry)
                 .with_setting_engine(settings)
                 .with_runtime(Arc::new(TokioRuntime))
-                .with_handler(Arc::new(Handler(tx)))
+                .with_handler(Arc::new(Handler(tx, ready.clone())))
                 .with_udp_addrs(vec![std::net::SocketAddrV4::new(net.bind, port)]);
             match builder.build().await {
                 Ok(pc) => {
@@ -346,11 +454,14 @@ pub async fn open(net: &Network) -> Result<(Peer, Incoming), Error> {
                         Peer {
                             inner: Box::new(pc),
                             net: net.clone(),
+                            ready,
+                            routes,
                         },
                         Incoming(rx),
                     ));
                 }
                 Err(webrtc::error::Error::Io(e)) if e.0.kind() == std::io::ErrorKind::AddrInUse => {
+                    tokio::task::yield_now().await;
                     continue;
                 }
                 Err(_) => return Err(Error::Build),

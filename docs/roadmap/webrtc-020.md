@@ -2,7 +2,24 @@
 
 [Roadmap](roadmap.md) · [Architecture](../architecture/overview.md) · [Verification suite](../../README.md#develop-and-verify)
 
-The first [isolated browser probe](../../experiments/webrtc-020/README.md) is running. The production workspace still uses webrtc 0.17.4. The [upstream 0.20.0 documentation](https://docs.rs/crate/webrtc/0.20.0) describes a breaking rewrite around a Sans-I/O core, a runtime driver and event handler traits. The previous series receives bug fixes. Treat this as a transport port and keep the signaling contract stable.
+The default server now runs webrtc 0.20.0 through avatar-signaling, avatar-sfu and avatar-transport. See [ADR 0038](../adr/0038-default-transport.md) and the [browser probe](../../experiments/webrtc-020/README.md). The [upstream 0.20.0 documentation](https://docs.rs/crate/webrtc/0.20.0) describes a breaking rewrite around a Sans-I/O core, a runtime driver and event handler traits. The previous series receives bug fixes. Treat this as a transport port and keep the signaling contract stable.
+
+## Build and roll back
+
+Build the web client first. Use separate output directories to retain both binaries.
+
+```powershell
+npm ci --ignore-scripts
+npm run build
+cargo build --locked --release -p avatar-server
+cargo build --locked --release -p avatar-server --no-default-features --features legacy --target-dir target/legacy
+cargo tree --locked -p avatar-server --edges normal --prefix none
+cargo tree --locked -p avatar-server --no-default-features --features legacy --edges normal --prefix none
+```
+
+The first dependency tree selects webrtc 0.20.0. The fallback selects 0.17.4. Disable defaults when selecting legacy. If both features are enabled, signaling uses rtc020. The TURN laboratory still uses turn 0.17.4 as a development dependency. For the historical echo example use `cargo build -p avatar-transport --no-default-features --features legacy --example echo --locked`.
+
+Keep the previous released binary and settings for rollback. The optional build uses the current application and the older media engine. Drain active rooms, stop the current process and start the chosen binary with the same configuration. Verify a fresh classroom and TURN call after switching. There is no live conversion of in-memory sessions.
 
 ## 1. Capture the baseline
 
@@ -20,20 +37,20 @@ The [two-peer probe](../../experiments/webrtc-020/README.md#two-way-forwarding) 
 
 The [network fixture](../../experiments/webrtc-020/README.md#network-and-feedback) covers bounded UDP binding, advertised IPv4 replacement, video NACK retransmission and RTCP reports. [ADR 0035](../adr/0035-udp-feedback.md) describes the transport constraints. Verify public reachability on a separate host before accepting deployment parity.
 
-Next exercise cancellation during gathering and a failed answer. Compare resource use against the original adapter before considering a production switch.
+Next exercise cancellation during gathering and a failed answer. Compare resource use against the original adapter before a broad deployment.
 
 Require parity for ICE-lite, configured interface, UDP port range, public address mapping, inbound connectivity checks and omission of remote candidate lines. Fail the experiment if a deployment constraint cannot be enforced. Document the missing API or upstream issue. Do not silently relax the network policy.
 
 ## 3. Port the adapter
 
-The opt-in [transport](../../crates/avatar-transport/src/rtc020/mod.rs) and [SFU feed](../../crates/avatar-sfu/src/rtc020.rs) now run the [classroom and publisher-loss fixture](../../experiments/webrtc-020/README.md#publisher-loss-and-classroom-policy). The production signaling path still uses 0.17.4. Next qualify multiple independent subscribers, cached retransmissions during revocation, and removal while an output is blocked. See [ADR 0036](../adr/0036-publisher-recovery.md).
+The [transport](../../crates/avatar-transport/src/rtc020/mod.rs) and [SFU feed](../../crates/avatar-sfu/src/rtc020/fanout.rs) serve the normal WebSocket path and the [classroom and publisher-loss fixture](../../experiments/webrtc-020/README.md#publisher-loss-and-classroom-policy). Independent cursors and permission-scoped repair history are covered by unit and browser tests.
 
 Keep peer construction, typed failures and shutdown in avatar-transport. Expose only the media and control operations needed by the SFU. Move concrete peer handles behind the adapter before migrating the feed. Keep room admission independent of either implementation.
 
 Validate Opus, VP8, SSRC and payload binding, MID and RID negotiation, RTCP reports, NACK, coalesced PLI, pause and resumption. Compare one and two video layers with the same browser fixtures. Verify authorization before forwarding, including during removal and reconnect. Verify that losing a subscriber releases its resources without blocking other subscribers.
 
-## 4. Qualify and switch
+## 4. Qualify deployments
 
 Run both builds through the same checks, including a real two-phone TURN call, network handover, long sessions, 16-seat classroom churn and full eight-seat meetings. Require no media crossing room or permission boundaries, no resource growth after teardown and no unexplained regression against the baseline. Verify the cross-platform release matrix, dependency audit, license report and whether the compatibility patch is still required.
 
-Record results and a separate acceptance decision before changing the default. Start on an isolated pilot host. Keep the previous binary, matching assets, lockfile and settings available. Drain the host before rollback because in-memory sessions cannot move between binaries. Re-run a fresh direct call, a classroom and a relayed call after rollback.
+Record field results before a wider rollout. Start on an isolated pilot host. Keep the previous binary, matching assets, lockfile and settings available. Drain the host before rollback because in-memory sessions cannot move between binaries. Re-run a fresh direct call, a classroom and a relayed call after rollback.

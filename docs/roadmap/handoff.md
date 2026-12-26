@@ -1,8 +1,16 @@
 # Avatar · ICE recovery and transport migration
 
-## Main after 0.12.0
+## Default 0.20 engine after 0.12.0
 
-The [0.20 classroom fixture](../../experiments/webrtc-020/README.md#publisher-loss-and-classroom-policy) now runs through the optional transport and SFU modules with avatar-room permissions. A Windows Chrome run dropped one publisher VP8 packet, observed one new publisher NACK, the matching retransmission and zero new viewer NACKs. The SFU filled a gap and both browsers played media after ICE restart. Tests cover wraparound, duplicates, buffer overflow, late packets and permission changes. The first feature Clippy run rejected test placement. Moving tests after implementation fixed it.
+See [ADR 0038](../adr/0038-default-transport.md) and [fallback build](webrtc-020.md#build-and-roll-back). The normal server tree selects only webrtc 0.20.0. The optional legacy tree selects 0.17.4. Signaling now uses the 0.20 transport for classroom, meeting and hybrid SFU legs. Audio, full and preview video each have independent subscriber cursors.
+
+During Windows Chrome development a TURN isolation run dropped 398 packets for one viewer. Two other viewers advanced decoded video and audio playout throughout four successive 900 ms windows. All three progressed after restoration. Simulcast switched between 320 and 640 pixel widths with zero cumulative write errors after restart. A test initially selected a hidden topology control after choosing classroom mode. Selecting only the classroom control fixed setup.
+
+The first replacement for automatic downstream NACK handling missed receiver requests in the local track callback. The new bounded RTCP interceptor routes each report by SSRC. The network fixture then repaired both directions and verified playback after ICE restart. The blocked-reader test covers 256 sends, two healthy cursors and a lagged receiver returning to live delivery. Next measure prolonged churn, real two-phone handover and external TURN on the new binary. Synthetic loss cannot establish Internet performance.
+
+## Earlier pilot evidence
+
+The [0.20 classroom fixture](../../experiments/webrtc-020/README.md#publisher-loss-and-classroom-policy) ran through the experimental transport and SFU modules with avatar-room permissions. A Windows Chrome run dropped one publisher VP8 packet, observed one new publisher NACK, the matching retransmission and zero new viewer NACKs. The SFU filled a gap and both browsers played media after ICE restart. Tests cover wraparound, duplicates, buffer overflow, late packets and permission changes. The first feature Clippy run rejected test placement. Moving tests after implementation fixed it.
 
 The same publisher-loss check passed with Chrome to Edge and Edge to Edge. GitHub's newer Rust toolchain rejected deprecated atomic fetch_update under strict Clippy. The permission epoch now uses compare_exchange_weak and repeated grants preserve the current epoch.
 
@@ -26,7 +34,7 @@ These are local direct-call counter gaps with deliberate UDP mapping loss. Polli
 
 The [0.20 probe](../../experiments/webrtc-020/README.md#two-way-forwarding) passed two-way synthetic Opus and VP8 on Windows with Chrome to Chrome and Chrome to Edge. Each browser identified the other tone and color with advancing audio output, decoded and displayed frames before and after one forced ICE restart. Rust rebound both UDP ports simultaneously after close. Invalid restart and cancellation before confirmation passed in the ingress harness.
 
-Early runs received audio packets without playout until the harness attached a playback element. After restart, video packet counts could rise while decoded frames stalled. Bounded keyframe requests to both senders after path confirmation restored playback in the tested cases. See [ADR 0034](../adr/0034-two-peer-probe.md). The server still uses 0.17.4. Physical handover and external TURN remain unverified on 0.20.
+Early runs received audio packets without playout until the harness attached a playback element. After restart, video packet counts could rise while decoded frames stalled. Bounded keyframe requests to both senders after path confirmation restored playback in the tested cases. See [ADR 0034](../adr/0034-two-peer-probe.md). At this stage the server used 0.17.4. Physical handover and external TURN remain unverified on 0.20.
 
 ## Avatar 0.12.0 · Classroom admission and adaptive SFU video
 
@@ -64,7 +72,7 @@ The first private Coturn check encountered a pre-existing container using UDP po
 
 An early layered build negotiated audio but failed to deliver video. Restricting MID and RID registration to layered ingress and clearing forwarded extension metadata resolved this in the three-browser trial. A parser test caught a trailing carriage return on a section ending in a direction attribute. A sender test initially omitted the live track state and skipped the bitrate logic. Both tests now exercise the intended code paths.
 
-The SFU terminates media encryption. The lobby now discloses this trust boundary. The [capability probe](../../experiments/browser-interoperability/sframe.mjs) found no native SFrame interfaces in secure pages or workers on local Chrome 159.0.8154.110 and Edge 159.0.4402.72. The page exposed RTCRtpScriptTransform. [End-to-end group media](../security/threats.md#end-to-end-media-roadmap) remains planned. The [webrtc 0.20 port](webrtc-020.md) started with a separate [loopback probe](../../experiments/webrtc-020/README.md). Chrome and Edge each delivered 30 synthetic audio packets and the Rust peer closed successfully. Both invalid input cases exited after cleanup. The probe has separate dependency and CI checks. The shipping stack remains on 0.17.4.
+The SFU terminates media encryption. The lobby now discloses this trust boundary. The [capability probe](../../experiments/browser-interoperability/sframe.mjs) found no native SFrame interfaces in secure pages or workers on local Chrome 159.0.8154.110 and Edge 159.0.4402.72. The page exposed RTCRtpScriptTransform. [End-to-end group media](../security/threats.md#end-to-end-media-roadmap) remains planned. The [webrtc 0.20 port](webrtc-020.md) started with a separate [loopback probe](../../experiments/webrtc-020/README.md). Chrome and Edge each delivered 30 synthetic audio packets and the Rust peer closed successfully. Both invalid input cases exited after cleanup. The probe has separate dependency and CI checks. The corresponding release used 0.17.4.
 
 ## Next gate
 

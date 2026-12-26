@@ -1,3 +1,4 @@
+#![cfg(feature = "legacy")]
 use avatar_network::Media;
 use avatar_transport::{answer, open, tracks};
 #[tokio::test]

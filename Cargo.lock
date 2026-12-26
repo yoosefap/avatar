@@ -190,10 +190,10 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "ring",
+ "rtc-ice",
  "serde_json",
  "tokio",
  "turn",
- "webrtc-ice",
  "webrtc-util",
 ]
 

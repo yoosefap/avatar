@@ -6,6 +6,11 @@ publish.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+default = ["rtc020"]
+rtc020 = ["avatar-transport/rtc020","avatar-sfu/rtc020"]
+legacy = ["avatar-transport/legacy","avatar-sfu/legacy"]
+
 [dependencies]
 avatar-network.workspace = true
 avatar-core.workspace = true

@@ -1,4 +1,4 @@
-//! Single-layer 0.20 publication. The room owns admission and the caller owns task lifetime.
+//! Shared 0.20 publication with independent subscriber cursors. The room owns admission and the caller owns task lifetime.
 use super::Counters;
 use avatar_transport::rtc020::{Error, Output, Outputs, Packet, Source};
 use std::sync::{
@@ -8,6 +8,9 @@ use std::sync::{
         Ordering::{Acquire, Relaxed, Release},
     },
 };
+mod fanout;
+pub use fanout::{Session, VideoGate};
+use tokio::sync::broadcast;
 use tokio::time::{Duration, Instant, timeout_at};
 
 const WINDOW: u16 = 32;
@@ -71,7 +74,10 @@ impl<T> Reorder<T> {
 pub struct Feed {
     // Odd epochs permit media. Any transition invalidates queued packets.
     epoch: AtomicU64,
-    refresh: AtomicBool,
+    refresh: [AtomicBool; 2],
+    streams: [broadcast::Sender<(u64, Arc<Packet>)>; 3],
+    preview: AtomicBool,
+    global: std::sync::OnceLock<Arc<Counters>>,
     pub counters: Counters,
     pub filled: AtomicU64,
 }
@@ -79,7 +85,10 @@ impl avatar_core::Publication for Feed {
     fn new(allowed: bool) -> Arc<Self> {
         Arc::new(Self {
             epoch: AtomicU64::new(allowed.into()),
-            refresh: AtomicBool::new(true),
+            refresh: std::array::from_fn(|_| AtomicBool::new(true)),
+            streams: std::array::from_fn(|i| broadcast::channel(if i == 0 { 16 } else { 64 }).0),
+            preview: AtomicBool::new(false),
+            global: Default::default(),
             counters: Default::default(),
             filled: AtomicU64::new(0),
         })
@@ -105,7 +114,9 @@ impl avatar_core::Publication for Feed {
 }
 impl Feed {
     pub fn keyframe(&self) {
-        self.refresh.store(true, Release)
+        for flag in &self.refresh {
+            flag.store(true, Release)
+        }
     }
     pub async fn forward(
         &self,
@@ -113,72 +124,14 @@ impl Feed {
         out: Outputs,
         pt: [u8; 2],
     ) -> Result<(), Error> {
+        let view = fanout::View::active();
+        let a = self.streams[0].subscribe();
+        let v = self.streams[1].subscribe();
         tokio::select! {
-            r=self.pump(audio,&out.0,pt[0],false)=>r,
-            r=self.pump(video,&out.1,pt[1],true)=>r,
-            r=out.0.reports(None)=>r,
-            r=out.1.reports(Some(&self.refresh))=>r,
-        }
-    }
-
-    async fn pump(
-        &self,
-        source: Source,
-        dest: &Output,
-        expected: u8,
-        video: bool,
-    ) -> Result<(), Error> {
-        let mut queue = Reorder::<Packet>::new();
-        let mut epoch = self.epoch.load(Acquire);
-        let mut ssrc = None;
-        loop {
-            let incoming = match queue.deadline {
-                Some(deadline) if Instant::now() >= deadline => None,
-                Some(deadline) => timeout_at(deadline, source.read()).await.ok(),
-                None => Some(source.read().await),
-            };
-            let current = self.epoch.load(Acquire);
-            if current != epoch {
-                queue = Reorder::new();
-                epoch = current
-            }
-            let ready = if let Some(result) = incoming {
-                let pkt = result?;
-                if pkt.payload_type() != expected || *ssrc.get_or_insert(pkt.ssrc()) != pkt.ssrc() {
-                    return Err(Error::Payload);
-                }
-                if epoch & 1 == 0 {
-                    self.counters.skipped.fetch_add(1, Relaxed);
-                    continue;
-                }
-                if video {
-                    if self.refresh.swap(false, Acquire) {
-                        source.refresh(pkt.ssrc()).await?
-                    }
-                    let (ready, filled) = queue.push(pkt.sequence(), pkt);
-                    if filled {
-                        self.filled.fetch_add(1, Relaxed);
-                    }
-                    ready
-                } else {
-                    vec![pkt]
-                }
-            } else {
-                self.keyframe();
-                queue.flush()
-            };
-            for pkt in ready {
-                if self.epoch.load(Acquire) != epoch {
-                    break;
-                }
-                let size = pkt.size();
-                if let Err(e) = dest.send(pkt).await {
-                    self.counters.errors.fetch_add(1, Relaxed);
-                    return Err(e);
-                }
-                self.counters.packets.fetch_add(1, Relaxed);
-                self.counters.bytes.fetch_add(size as u64, Relaxed);
-            }
+            r=self.ingest(audio,pt[0],false,None)=>r,
+            r=self.ingest(video,pt[1],true,None)=>r,
+            r=self.deliver(&out.0,0,&view,a)=>r,
+            r=self.deliver(&out.1,1,&view,v)=>r,
         }
     }
 }

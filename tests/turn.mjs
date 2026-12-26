@@ -42,6 +42,8 @@ for (const k of [
 const loop = '127.0.0.1'
 const proxy = createSocket('udp4')
 const routes = new Map()
+const blocked = new Set()
+let isolatedDrops = 0
 const audio = audioFilter()
 let loss = 0,
   burst = false,
@@ -61,6 +63,15 @@ proxy.on('message', (data, src) => {
       if (peer.port !== 13478 || peer.address !== loop) return
       // Drop only TURN ChannelData, leaving allocation and permission messages untouched.
       if ((msg[0] & 0xc0) === 0x40) {
+        if (
+          blocked.has(src.port) &&
+          msg.length >= 16 &&
+          msg[4] >> 6 === 2 &&
+          !(msg[5] >= 192 && msg[5] <= 223)
+        ) {
+          isolatedDrops++
+          return
+        }
         const defer = (ms) => {
           if (pending >= 1024) return
           pending++
@@ -102,7 +113,9 @@ async function open(url, name, mode = 'sfu') {
   p.on('pageerror', (e) => console.error(e.name))
   await p.addInitScript(observe)
   await p.goto(url)
-  if (url === base) await p.selectOption('#topology', mode)
+  if (url === base && process.argv.includes('--isolation'))
+    await p.click('#classroom')
+  else if (url === base) await p.selectOption('#topology', mode)
   if (
     url === base &&
     process.argv.includes('--severe') &&
@@ -187,6 +200,7 @@ try {
   })
   if (process.argv.includes('--audio'))
     await audioExperiment(open, base, audio, sample)
+  else if (process.argv.includes('--isolation')) await isolation()
   else await runSuite()
 } finally {
   closing = true
@@ -195,6 +209,63 @@ try {
   for (const s of routes.values()) s.close()
   proxy.close()
   await b?.close()
+}
+
+// A classroom has one live publication. Block only the last viewer's RTP,
+// leaving TURN permissions, DTLS, RTCP and both healthy receivers intact.
+async function isolation() {
+  const teacher = await open(base, 'Teacher')
+  const readers = []
+  const read = () => Promise.all(readers.map((p) => sample(p)))
+  async function moving() {
+    for (let i = 0; i < 24; i++) {
+      const before = await read()
+      await wait(600)
+      const now = await read()
+      if (
+        now.every(
+          (r, j) =>
+            r.paths === 2 &&
+            r.emitted > before[j].emitted &&
+            r.video > before[j].video,
+        )
+      )
+        return
+    }
+    throw Error('Expected all viewers to play audio and video')
+  }
+  for (const name of ['One', 'Two'])
+    readers.push(await open(teacher.url(), name))
+  await moving()
+  const healthy = new Set(routes.keys())
+  readers.push(await open(teacher.url(), 'Impaired'))
+  await moving()
+  for (const port of routes.keys()) if (!healthy.has(port)) blocked.add(port)
+  assert(blocked.size > 0)
+  await wait(1500)
+  const before = await read()
+  for (let i = 0; i < 4; i++) {
+    const prev = await read()
+    await wait(900)
+    const now = await read()
+    for (const j of [0, 1]) {
+      assert(
+        now[j].emitted > prev[j].emitted && now[j].video > prev[j].video,
+        'A healthy viewer stalled',
+      )
+    }
+    assert.equal(now[2].audio, before[2].audio)
+    assert.equal(now[2].video, before[2].video)
+  }
+  assert(isolatedDrops > 50)
+  blocked.clear()
+  await moving()
+  const counters = await (await fetch(base + '/metrics')).text()
+  assert.match(counters, /^rtc_write_errors_total 0$/m)
+  console.log(
+    'Isolated viewer recovered, two healthy viewers advanced in all four windows',
+    { isolatedDrops },
+  )
 }
 
 async function runSuite() {

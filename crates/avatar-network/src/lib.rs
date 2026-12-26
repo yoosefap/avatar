@@ -2,12 +2,12 @@
 use anyhow::{Context, Result, ensure};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use ring::hmac;
+use rtc_ice::url::Url;
 use serde_json::{Value, json};
 use std::{
     net::Ipv4Addr,
     time::{SystemTime, UNIX_EPOCH},
 };
-use webrtc_ice::url::Url;
 
 #[derive(Default, Clone, Copy)]
 pub struct Media {

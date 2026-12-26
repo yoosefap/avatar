@@ -48,3 +48,5 @@
 [0036 · Opt-in 0.20 transport and publisher recovery](0036-publisher-recovery.md)
 
 [0037 · RustCrypto compatibility for rtc-dtls](0037-rtc-compat.md)
+
+[0038 · Default transport and independent subscribers](0038-default-transport.md)

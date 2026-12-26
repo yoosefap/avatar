@@ -93,6 +93,8 @@ The script uses a temporary secret, time-limited credentials and a restricted re
 
 ## Develop and verify
 
+Source builds use **webrtc 0.20.0** by default. Each subscriber has independent audio and video delivery. See [subscriber isolation and recovery](docs/adr/0038-default-transport.md) for queue bounds, loss handling and limitations. The [migration guide](docs/roadmap/webrtc-020.md) explains how to build the optional 0.17.4 fallback. Existing release binaries retain their original engine.
+
 The [workspace map](docs/architecture/overview.md) separates the Axum room API and WebSocket lifecycle from UDP forwarding. See the [signaling protocol](docs/protocols/signaling.md), [decision records](docs/adr/README.md) and [dependency notices](THIRD_PARTY_NOTICES.md). For Vue development, run the default server and `npm run dev` in separate terminals and open [127.0.0.1:5173](http://127.0.0.1:5173).
 
 Run from a fresh PowerShell 7 session after building the web client. The browser suite uses installed Chrome and synthetic media. Run media probes sequentially. The 16-seat test is a separate local check.
@@ -109,6 +111,7 @@ cargo build --release --locked
 node --test tests/quality.mjs tests/field.mjs tests/continuity.mjs tests/local-udp.mjs
 cargo build --locked --example relay --example compare
 node tests/turn.mjs --release
+node tests/turn.mjs --release --isolation
 cargo run --locked --example compare -- .lab/turn-side-0.json .lab/turn-side-1.json
 node tests/turn.mjs --release --audio
 node tests/turn.mjs --release --audio --severe
@@ -116,6 +119,7 @@ node scripts/run-test.mjs --release
 node scripts/run-test.mjs --release --hybrid
 node scripts/run-test.mjs --release --simulcast
 node scripts/run-test.mjs --release --scale
+node scripts/run-test.mjs --release --scale --seats=8
 node scripts/run-test.mjs --release --scale --seats=16
 $env:BROWSER='msedge'
 node scripts/run-test.mjs --release
