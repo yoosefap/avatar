@@ -253,6 +253,40 @@ try {
       assert(i < 79)
     }
     console.log('UDP range, mapped ICE, NACK repair and RTCP reports OK')
+    stage = 'publisher NACK'
+    const counts = () =>
+      Promise.all(
+        ends.map(({ page }, i) =>
+          page.evaluate(async (publisher) => {
+            const rows = [...(await pc.getStats()).values()]
+            const video = rows.find(
+              (s) =>
+                s.type === (publisher ? 'outbound-rtp' : 'inbound-rtp') &&
+                s.kind === 'video',
+            )
+            return video?.nackCount || 0
+          }, !!i),
+        ),
+      )
+    const [viewer, publisher] = await counts()
+    network.dropUpload()
+    for (let i = 0; i < 60; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 80))
+      const [down, up] = await counts()
+      const repaired = network.recovered()
+      const ok = repaired && up > publisher
+      if (i % 10 === 0 || ok)
+        console.log({
+          publisherNacks: up - publisher,
+          viewerNacks: down - viewer,
+          repaired,
+        })
+      if (ok) break
+      assert(i < 59)
+    }
+    await verify()
+    assert.equal((await counts())[0], viewer)
+    console.log('Publisher retransmitted VP8 without viewer NACK')
   }
   stage = 'restart'
   const page = ends[0].page
@@ -289,7 +323,7 @@ try {
   stage = 'media after restart'
   await verify()
   stage = 'close'
-  server.stdin.end('1')
+  server.stdin.end(network ? 'N' : '1')
   assert.equal((await finished)[0], 0)
   await Promise.all(
     ends.map(({ page }) =>

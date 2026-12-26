@@ -20,11 +20,13 @@ The [two-peer probe](../../experiments/webrtc-020/README.md#two-way-forwarding) 
 
 The [network fixture](../../experiments/webrtc-020/README.md#network-and-feedback) covers bounded UDP binding, advertised IPv4 replacement, video NACK retransmission and RTCP reports. [ADR 0035](../adr/0035-udp-feedback.md) describes the transport constraints. Verify public reachability on a separate host before accepting deployment parity.
 
-Next exercise cancellation during gathering, a failed answer and publisher-side loss. Compare resource use against the original adapter before considering a production switch.
+Next exercise cancellation during gathering and a failed answer. Compare resource use against the original adapter before considering a production switch.
 
 Require parity for ICE-lite, configured interface, UDP port range, public address mapping, inbound connectivity checks and omission of remote candidate lines. Fail the experiment if a deployment constraint cannot be enforced. Document the missing API or upstream issue. Do not silently relax the network policy.
 
 ## 3. Port the adapter
+
+The opt-in [transport](../../crates/avatar-transport/src/rtc020/mod.rs) and [SFU feed](../../crates/avatar-sfu/src/rtc020.rs) now run the [classroom and publisher-loss fixture](../../experiments/webrtc-020/README.md#publisher-loss-and-classroom-policy). The production signaling path still uses 0.17.4. Next qualify multiple independent subscribers, cached retransmissions during revocation, and removal while an output is blocked. See [ADR 0036](../adr/0036-publisher-recovery.md).
 
 Keep peer construction, typed failures and shutdown in avatar-transport. Expose only the media and control operations needed by the SFU. Move concrete peer handles behind the adapter before migrating the feed. Keep room admission independent of either implementation.
 

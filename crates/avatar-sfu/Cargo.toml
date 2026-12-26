@@ -6,6 +6,9 @@ publish.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+rtc020 = ["avatar-transport/rtc020"]
+
 [dependencies]
 avatar-core.workspace = true
 avatar-transport.workspace = true

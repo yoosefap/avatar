@@ -1,4 +1,4 @@
-use std::{env, net::Ipv4Addr, ops::RangeInclusive};
+use std::{net::Ipv4Addr, ops::RangeInclusive};
 
 #[derive(Debug, PartialEq)]
 pub enum ConfigError {
@@ -9,26 +9,23 @@ pub enum ConfigError {
 
 #[derive(Clone, Debug)]
 pub struct Network {
-    pub bind: Ipv4Addr,
-    pub ports: RangeInclusive<u16>,
+    pub(super) bind: Ipv4Addr,
+    pub(super) ports: RangeInclusive<u16>,
     public: Option<Ipv4Addr>,
 }
 
 impl Network {
-    pub fn from_env() -> Result<Self, ConfigError> {
-        let read = |key| match env::var(key) {
-            Ok(v) => Ok(Some(v)),
-            Err(env::VarError::NotPresent) => Ok(None),
-            Err(_) => Err(ConfigError::Address),
-        };
-        Self::parse(
-            read("PROBE_BIND")?.as_deref().unwrap_or("127.0.0.1"),
-            read("PROBE_PORTS")?.as_deref(),
-            read("PROBE_PUBLIC")?.as_deref(),
-        )
+    pub fn from_policy(media: avatar_network::Media) -> Result<Self, ConfigError> {
+        let bind = media.interface.ok_or(ConfigError::Address)?;
+        let ports = media.ports.map(|(lo, hi)| format!("{lo}-{hi}"));
+        let public = media.advertised.map(|ip| ip.to_string());
+        Self::parse(&bind.to_string(), ports.as_deref(), public.as_deref())
     }
-
-    fn parse(bind: &str, ports: Option<&str>, public: Option<&str>) -> Result<Self, ConfigError> {
+    pub fn parse(
+        bind: &str,
+        ports: Option<&str>,
+        public: Option<&str>,
+    ) -> Result<Self, ConfigError> {
         let address = |raw: &str| {
             raw.parse::<Ipv4Addr>()
                 .ok()
@@ -104,10 +101,10 @@ mod tests {
         let socket = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let port = socket.local_addr().unwrap().port();
         let net = Network::parse("127.0.0.1", Some(&format!("{port}-{port}")), None).unwrap();
-        assert!(crate::open(&net).await.is_none());
+        assert!(super::super::open(&net).await.is_err());
         drop(socket);
-        use webrtc::peer_connection::PeerConnection;
-        let (pc, _) = crate::open(&net).await.unwrap();
+
+        let (pc, _) = super::super::open(&net).await.unwrap();
         pc.close().await.unwrap();
     }
 

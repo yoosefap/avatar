@@ -1,11 +1,13 @@
 # Browser ingress and forwarding on webrtc 0.20
 
-This standalone Tokio probe exercises the new PeerConnectionBuilder, event handler and TrackRemote polling API. It pins webrtc 0.20.0 in a separate workspace. The production server continues to use 0.17.4.
+This standalone Tokio harness enables the optional `rtc020` feature in [avatar-transport](../../crates/avatar-transport/src/rtc020/mod.rs) and [avatar-sfu](../../crates/avatar-sfu/src/rtc020.rs). It uses the project room policy and its own lockfile. The production server continues to use 0.17.4.
 
 From the project root on a computer with Chrome, Rust and Node installed, run the following commands.
 
 ```powershell
 npm ci --ignore-scripts
+cargo test --locked -p avatar-transport -p avatar-sfu --features rtc020
+cargo clippy --locked -p avatar-transport -p avatar-sfu --features rtc020 --all-targets -- -D warnings
 cargo build --manifest-path experiments/webrtc-020/Cargo.toml --locked
 cargo clippy --manifest-path experiments/webrtc-020/Cargo.toml --locked --all-targets -- -D warnings
 node experiments/webrtc-020/browser.mjs
@@ -39,7 +41,7 @@ By default both processes use Chrome. To test Chrome with Edge in PowerShell, se
 
 The pair exchange allows 30 seconds for forwarding, one second for reading local descriptions, three seconds for close and up to 50 bind attempts spaced 20 ms apart. The parent limits the child to 46 seconds. A failure reports the stage and may print numeric samples. Increasing packet counts with stalled decoded frames indicate a receiver that has yet to resume decoding.
 
-This is a synthetic loopback check. Physical devices, TURN, group encryption and application integration need separate tests. See [ADR 0034](../../docs/adr/0034-two-peer-probe.md) and the [migration plan](../../docs/roadmap/webrtc-020.md).
+This is a synthetic loopback check. Physical devices, TURN, group encryption and production signaling need separate tests. See [ADR 0034](../../docs/adr/0034-two-peer-probe.md) and the [migration plan](../../docs/roadmap/webrtc-020.md).
 
 ## Network and feedback
 
@@ -62,3 +64,11 @@ The standalone Rust child reads these settings once. The browser scripts overrid
 | `PROBE_PUBLIC` | Advertised IPv4 address for port-preserving NAT. Requires an explicit range | Bind address |
 
 Use an address assigned to the host or its NAT gateway. An advertised address alone cannot establish inbound reachability. If all ports are busy, peer construction fails. The pair requires at least two free ports. Keep signaling on private pipes. See [ADR 0035](../../docs/adr/0035-udp-feedback.md).
+
+## Publisher loss and classroom policy
+
+Run the same `node experiments/webrtc-020/pair.mjs --network` command after the build above. The relay first tests loss from the SFU to a viewer. It then discards one VP8 packet from the second browser to the SFU. The publisher must receive a NACK and send the same RTP sequence number, timestamp and SSRC again. The SFU must fill a sequence gap, both browsers must resume playback and the first browser's video NACK counter must stay unchanged during the upload test. Look for `Publisher retransmitted VP8 without viewer NACK` and the final two-way success message.
+
+Both pair modes create a classroom with two reserved links. A student cannot authorize themselves. Incoming packets must be skipped before the teacher grants permission. The fixture revokes permission during the teacher's ICE restart, checks that the student's forwarding counter stops, grants permission again and requires progress. It finally removes the student and requires blocked traffic before shutdown.
+
+The harness uses one subscriber per feed and private signaling. It does not expose a server flag. See [ADR 0036](../../docs/adr/0036-publisher-recovery.md) for buffering limits and the remaining production gates.

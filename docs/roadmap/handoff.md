@@ -2,9 +2,13 @@
 
 ## Main after 0.12.0
 
+The [0.20 classroom fixture](../../experiments/webrtc-020/README.md#publisher-loss-and-classroom-policy) now runs through the optional transport and SFU modules with avatar-room permissions. A Windows Chrome run dropped one publisher VP8 packet, observed one new publisher NACK, the matching retransmission and zero new viewer NACKs. The SFU filled a gap and both browsers played media after ICE restart. Tests cover wraparound, duplicates, buffer overflow, late packets and permission changes. The first feature Clippy run rejected test placement. Moving tests after implementation fixed it.
+
+The fixture has one subscriber per feed. Next check fan-out with a slow viewer, cached retransmissions across permission changes and cancellation while gathering. External routing and production signaling remain separate gates. See [ADR 0036](../adr/0036-publisher-recovery.md).
+
 The standalone [0.20 network probe](../../experiments/webrtc-020/README.md#network-and-feedback) passed on Windows with synthetic Chrome media. Both peers skipped the reserved port and advertised the test IPv4 address. The second browser sent a video NACK after one deliberate drop. The relay observed the matching retransmission and Chrome reported both remote RTCP report types. Playback resumed after ICE restart and both ports were reusable. Five Rust tests include complete port exhaustion and SSRC filtering.
 
-One early run stopped at the answer stage without enough evidence to identify the cause. The fixture now checks three adjacent ports before reserving the first. Public routing remains untested. Next exercise real one-to-one NAT, publisher-side loss and cancellation during gathering. See [ADR 0035](../adr/0035-udp-feedback.md).
+One early run stopped at the answer stage without enough evidence to identify the cause. The fixture now checks three adjacent ports before reserving the first. Public routing remains untested. See [ADR 0035](../adr/0035-udp-feedback.md).
 
 The [recovery changes](../adr/0033-recovery-timing.md) apply to source builds after tag v0.12.0. On Windows with synthetic Chrome 159 media and private Coturn UDP, each cell below shows the larger of the two endpoints' longest observed gaps in milliseconds. Three runs used the released binary followed by three runs with the rebuilt server and client.
 

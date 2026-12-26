@@ -16,6 +16,8 @@ jobs:
           node-version: 24
       - run: npm ci --ignore-scripts
       - run: cargo fmt --manifest-path experiments/webrtc-020/Cargo.toml -- --check
+      - run: cargo test --locked -p avatar-transport -p avatar-sfu --features rtc020
+      - run: cargo clippy --locked -p avatar-transport -p avatar-sfu --features rtc020 --all-targets -- -D warnings
       - run: cargo build --locked --manifest-path experiments/webrtc-020/Cargo.toml
       - run: cargo clippy --locked --manifest-path experiments/webrtc-020/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --locked --manifest-path experiments/webrtc-020/Cargo.toml

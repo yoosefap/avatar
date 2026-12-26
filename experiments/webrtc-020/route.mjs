@@ -48,12 +48,29 @@ export async function fixture() {
     missing,
     repaired = false,
     armed = false
+  let upstream = false,
+    lost,
+    recovered = false
   relay.on('message', (pkt, from) => {
     if (from.address !== local || !server) return
     if (from.port !== server) {
       if (!client && pkt.length >= 20 && pkt.readUInt32BE(4) === 0x2112a442)
         client = from.port
-      if (from.port === client) relay.send(pkt, server, local)
+      if (from.port !== client) return
+      if (
+        upstream &&
+        pkt.length >= 12 &&
+        pkt[0] >> 6 === 2 &&
+        (pkt[1] & 127) === video
+      ) {
+        const id = pkt.subarray(2, 12)
+        if (!lost) {
+          lost = Buffer.from(id)
+          return
+        }
+        if (lost.equals(id)) recovered = true
+      }
+      relay.send(pkt, server, local)
       return
     }
     if (!client) return
@@ -102,6 +119,12 @@ export async function fixture() {
           return parts.join(' ')
         })
         .join('\r\n')
+    },
+    dropUpload() {
+      upstream = true
+    },
+    recovered() {
+      return recovered
     },
     drop() {
       armed = true

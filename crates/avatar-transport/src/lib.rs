@@ -1,3 +1,5 @@
+#[cfg(feature = "rtc020")]
+pub mod rtc020;
 use anyhow::{Context, Result, ensure};
 mod route;
 pub use route::Route;

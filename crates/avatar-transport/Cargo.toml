@@ -6,7 +6,12 @@ publish.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+rtc020 = ["dep:webrtc020", "dep:rtc"]
+
 [dependencies]
+webrtc020 = { package = "webrtc", version = "=0.20.0", default-features = false, features = ["runtime-tokio"], optional = true }
+rtc = { version = "=0.20.5", optional = true }
 avatar-network.workspace = true
 anyhow.workspace = true
 webrtc.workspace = true

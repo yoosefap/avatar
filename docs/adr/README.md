@@ -44,3 +44,5 @@
 [0034 · Two-peer forwarding probe](0034-two-peer-probe.md)
 
 [0035 · UDP binding and RTCP feedback](0035-udp-feedback.md)
+
+[0036 · Opt-in 0.20 transport and publisher recovery](0036-publisher-recovery.md)
