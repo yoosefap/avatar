@@ -1,4 +1,5 @@
-//! One private browser -> Rust audio/video probe. Stdout is a pipe to the harness.
+//! Private loopback probes. Stdout is a pipe to the harness.
+mod pair;
 use std::{sync::Arc, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Stdin},
@@ -35,7 +36,7 @@ impl PeerConnectionEventHandler for Handler {
     }
 }
 
-async fn negotiate(pc: &impl PeerConnection, input: &mut BufReader<Stdin>) -> Option<()> {
+async fn negotiate(pc: &impl PeerConnection, input: &mut BufReader<Stdin>) -> Option<String> {
     let mut buf = Vec::new();
     input.take(48000).read_until(b'\n', &mut buf).await.ok()?;
     if buf.len() >= 48000 {
@@ -65,7 +66,7 @@ async fn negotiate(pc: &impl PeerConnection, input: &mut BufReader<Stdin>) -> Op
     let mut pipe = tokio::io::stdout();
     pipe.write_all(&response).await.ok()?;
     pipe.flush().await.ok()?;
-    Some(())
+    Some(local.sdp)
 }
 
 async fn packets(track: &Arc<dyn TrackRemote>) -> Option<()> {
@@ -128,21 +129,10 @@ async fn main() -> std::process::ExitCode {
     if std::io::stdout().is_terminal() {
         return ExitCode::FAILURE;
     }
-    let (tx, rx) = mpsc::channel(2);
-    let mut settings = SettingEngine::default();
-    settings.set_lite(true);
-    settings.set_include_loopback_candidate(true);
-    let mut media = MediaEngine::default();
-    if media.register_default_codecs().is_err() {
-        return ExitCode::FAILURE;
+    if std::env::args().nth(1).as_deref() == Some("--pair") {
+        return pair::run().await;
     }
-    let builder = PeerConnectionBuilder::new()
-        .with_media_engine(media)
-        .with_setting_engine(settings)
-        .with_runtime(Arc::new(TokioRuntime))
-        .with_handler(Arc::new(Handler(tx)))
-        .with_udp_addrs(vec!["127.0.0.1:0"]);
-    let Ok(Ok(pc)) = timeout(Duration::from_secs(5), builder.build()).await else {
+    let Some((pc, rx)) = open().await else {
         return ExitCode::FAILURE;
     };
     let result = timeout(Duration::from_secs(24), exchange(&pc, rx)).await;
@@ -152,4 +142,24 @@ async fn main() -> std::process::ExitCode {
         (Ok(None), Ok(Ok(()))) => ExitCode::from(2),
         _ => ExitCode::FAILURE,
     }
+}
+
+async fn open() -> Option<(impl PeerConnection, mpsc::Receiver<Arc<dyn TrackRemote>>)> {
+    let (tx, rx) = mpsc::channel(2);
+    let mut settings = SettingEngine::default();
+    settings.set_lite(true);
+    settings.set_include_loopback_candidate(true);
+    let mut media = MediaEngine::default();
+    media.register_default_codecs().ok()?;
+    let builder = PeerConnectionBuilder::new()
+        .with_media_engine(media)
+        .with_setting_engine(settings)
+        .with_runtime(Arc::new(TokioRuntime))
+        .with_handler(Arc::new(Handler(tx)))
+        .with_udp_addrs(vec!["127.0.0.1:0"]);
+    let pc = timeout(Duration::from_secs(5), builder.build())
+        .await
+        .ok()?
+        .ok()?;
+    Some((pc, rx))
 }

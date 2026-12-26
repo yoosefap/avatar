@@ -16,7 +16,9 @@ The standalone workspace pins webrtc 0.20.0 with runtime-tokio and its own lockf
 
 The second probe adds a VP8 track, renegotiates on the same connection, verifies a new browser ICE pair and requires incoming RTP on both original tracks after confirmation. Invalid restart and interrupted confirmation exercise cleanup. See the [harness](../../experiments/webrtc-020/README.md).
 
-Next exercise cancellation during gathering, port reuse after shutdown, a failed answer and a bounded two-peer forwarding adapter. Compare resource use against the original adapter before considering a production switch.
+The [two-peer probe](../../experiments/webrtc-020/README.md#two-way-forwarding) now forwards Opus and VP8 in both directions, checks playback before and after a one-sided ICE restart and verifies UDP port reuse after shutdown. [ADR 0034](../adr/0034-two-peer-probe.md) records the scope.
+
+Next exercise cancellation during gathering, a failed answer, restricted port ranges and public address mapping. Compare resource use against the original adapter before considering a production switch.
 
 Require parity for ICE-lite, configured interface, UDP port range, public address mapping, inbound connectivity checks and omission of remote candidate lines. Fail the experiment if a deployment constraint cannot be enforced. Document the missing API or upstream issue. Do not silently relax the network policy.
 

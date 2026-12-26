@@ -12,7 +12,9 @@ The [recovery changes](../adr/0033-recovery-timing.md) apply to source builds af
 
 These are local direct-call counter gaps with deliberate UDP mapping loss. Polling, scheduling and browser buffering affect the readings. They cannot establish audible silence, displayed freezes, SFU speedup or mobile handover performance. The separate simulcast test reported zero RTP write failures and 15 skipped sends through recovery. The 19 Rust tests, 31 Node tests, TLS, Chrome and Edge calls, migration, classroom scale, loss and private UDP and TCP relay checks passed locally.
 
-The [0.20 probe](../../experiments/webrtc-020/README.md) received both audio and video before and after renegotiation in Chrome and Edge. Invalid restart and cancellation before confirmation closed cleanly. The server still uses 0.17.4. Next verify cancellation during gathering, UDP port reuse and two-peer forwarding. Physical handover and external TURN still need separate testing.
+The [0.20 probe](../../experiments/webrtc-020/README.md#two-way-forwarding) passed two-way synthetic Opus and VP8 on Windows with Chrome to Chrome and Chrome to Edge. Each browser identified the other tone and color with advancing audio output, decoded and displayed frames before and after one forced ICE restart. Rust rebound both UDP ports simultaneously after close. Invalid restart and cancellation before confirmation passed in the ingress harness.
+
+Early runs received audio packets without playout until the harness attached a playback element. After restart, video packet counts could rise while decoded frames stalled. Bounded keyframe requests to both senders after path confirmation restored playback in the tested cases. See [ADR 0034](../adr/0034-two-peer-probe.md). The server still uses 0.17.4. Next test gathering cancellation, failed answers, constrained UDP binding and address mapping. Physical handover and external TURN remain unverified on 0.20.
 
 ## Avatar 0.12.0 · Classroom admission and adaptive SFU video
 

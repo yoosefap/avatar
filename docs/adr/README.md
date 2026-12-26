@@ -40,3 +40,5 @@
 [0032 · RTP during ICE restart](0032-ice-route.md)
 
 [0033 · Earlier retry and video refresh](0033-recovery-timing.md)
+
+[0034 · Two-peer forwarding probe](0034-two-peer-probe.md)

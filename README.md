@@ -129,6 +129,7 @@ On Windows with an installed speech voice, run `./tests/audio-speech.ps1` for th
 ## Documentation and project status
 
 - [Two-phone field test](docs/testing/handover.md#two-phone-trial-in-iran) · [0.11 speech measurements](docs/roadmap/phase13.md#paired-speech-trial) · [WebRTC migration plan](docs/roadmap/webrtc-020.md) · [Run the isolated 0.20 probe](experiments/webrtc-020/README.md)
+- [Verify two-way Opus and VP8 across an ICE restart on webrtc 0.20](experiments/webrtc-020/README.md#two-way-forwarding)
 
 - [Documentation index](docs/index.md) · [Configuration reference](docs/deployment/internet.md#start-the-server) · [Client message schema](docs/protocols/client.schema.json) · [Security boundaries](docs/security/threats.md)
 - [Latest experiments and limitations](docs/roadmap/handoff.md) · [Roadmap](docs/roadmap/roadmap.md) · [Design decisions](docs/adr/README.md) · [Research](docs/research/README.md)
