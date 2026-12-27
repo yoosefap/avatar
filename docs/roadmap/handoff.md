@@ -8,6 +8,8 @@ A two-hour trial with six full UI publishers and 74 independent lightweight Chro
 
 A second run stopped around minute 65 after a sustained ingress interruption. The full clients resumed, the original lightweight listeners did not. Added bounded ICE restarts and pause diagnostics to the fixture. The first 30-second restart test missed its count, then the 45-second per-path test passed across 12 restarted subscriptions. Separate 12-seat meeting, 48-seat class and revised 32-seat grant/revoke checks passed. The first 32-seat test had three missing videos immediately after pauses cleared. Local Rust checks, Chrome, Edge, hybrid, simulcast, isolated and impaired TURN, and local UDP and TCP Coturn checks passed.
 
+[Forced restart checks](../testing/soak.md#forced-ice-restart-under-load) on 32aa285 covered 102 and 222 lightweight paths. The two 20-seat rooms passed. The ten-minute 40-seat trial applied all restart answers but failed one of 40 sample windows with three missing videos. All subsequent windows passed. The [four CI jobs](https://github.com/yoosefap/avatar/actions/runs/52176568326) passed on the same revision. CI uses a smaller workload.
+
 The next gate is to repeat the full trial with the restart-capable fixture across independent client hosts, including controlled outages. Require all paths to return, measure recovery gaps per receiver and investigate audio queue loss before raising any default. Keep the 15-second media gate strict even when pauses are intentional.
 
 ## Earlier simultaneous rooms and classroom promotion

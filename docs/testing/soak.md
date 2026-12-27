@@ -86,6 +86,21 @@ Windows 10, 11, 49, 379, 380, 381 and 385 had video shortfalls. Both rooms recov
 - A separate 48-seat class sustained 144 connections and 141 moving inbound paths across four checks in 60 seconds. Chrome reported no freezes or concealed samples and 31 ms mean audio buffer dwell. A 12-seat meeting reached 144 connections with 132 moving audio and 36 moving video paths under the normal stage policy.
 - At 32 seats three viewers failed a 750 ms frame check just after acknowledged pauses cleared. After the 12 fps camera ceiling and earlier keyframe request, a rerun with the original assertions passed all six checks and grant/revoke with zero local queue drops.
 
+### Forced ICE restart under load
+
+Run this separately from steady delivery. Only the lightweight listeners request a forced restart. Keep the two-hour run as a separate gate.
+
+```powershell
+node scripts/run-test.mjs --release --classrooms --seats=40 --seconds=600 --restart --label=ice40
+node scripts/classrooms-report.mjs .lab/classes-ice40.json
+```
+
+On 32aa285 two 20-seat classes passed eight checks in 120 seconds. All 102 lightweight paths applied restart answers. The browser reported 104 freezes.
+
+Two 40-seat classes ran for ten minutes. All 222 lightweight paths applied restart answers and all 9,360 receive observations advanced audio. The strict check **failed** at the second sample, with three missing video observations. One peer had a server-acknowledged pause at sample time, one received no new video packets and one received packets without decoding a new frame. All 38 subsequent checks passed. These categories describe observations and cannot establish why a particular peer stopped.
+
+Chrome counted 850 freezes across both rooms and 1.15% concealed samples overall. The server dropped 2,734 audio backlog packets, with no video backlog drops, send timeouts or write errors. Private memory peaked at 148.62 MiB and fell to 7.08 MiB after teardown. No members or links remained. A forced ICE offer does not simulate loss of an entire network or verify phone handover.
+
 ## Two-hour result with simultaneous rooms
 
 One Windows x64 release server running the default 0.20 engine with four Tokio workers shared its host with nine Chrome 159.0.8154.113 contexts. Three separate SFU rooms each had three synthetic camera and microphone sources. This run used the two-hour command above. All 1,441 readings had three rooms, nine participants, 27 connections and 187 server process handles. The longest sample interval was 5.045 seconds. All 480 roster and media checks passed. Each room reported nine connections, six advancing remote audio paths and six advancing decoded video paths at each check.
