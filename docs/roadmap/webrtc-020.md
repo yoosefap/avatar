@@ -51,7 +51,7 @@ Validate Opus, VP8, SSRC and payload binding, MID and RID negotiation, RTCP repo
 
 ## 4. Qualify deployments
 
-Run both builds through the same checks, including a real two-phone TURN call, network handover, long sessions, 32- and 40-seat classroom churn and full eleven-seat meetings. Require no media crossing room or permission boundaries, no resource growth after teardown and no unexplained regression against the baseline. Verify the cross-platform release matrix, dependency audit, license report and whether the compatibility patch is still required.
+Run both builds through the same checks, including a real two-phone TURN call, network handover, long sessions, 32-, 40- and 48-seat classroom churn and full twelve-seat meetings. Require no media crossing room or permission boundaries, no resource growth after teardown and no unexplained regression against the baseline. Verify the cross-platform release matrix, dependency audit, license report and whether the compatibility patch is still required.
 
 Repeat the [resource tests](../testing/soak.md) before retiring the [0.20 lifetime patch](../adr/0040-peer-lifetime.md).
 

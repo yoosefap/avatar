@@ -1,6 +1,16 @@
 # Avatar · ICE recovery and transport migration
 
-## Simultaneous rooms and classroom promotion
+## Two simultaneous 40-seat classrooms
+
+See [ADR 0042](../adr/0042-classroom-pressure.md) and [full classroom checks](../testing/soak.md#full-classrooms). The new ceilings are 12 meeting seats, 48 class seats and 144 connections per room. Default global and per-IP limits are unchanged. The 0.20 scheduler yields sooner on bursts and keeps up to three recent speech packets on a lagged receiver. Camera caps follow the roster. Healthy audio and active incoming video packets can trigger earlier decoder refresh.
+
+A two-hour trial with six full UI publishers and 74 independent lightweight Chrome listeners completed on a single Windows host. It **failed** seven of 480 strict media checks. All 112,320 audio observations advanced, while 16 video observations did not. The server saw 14,855 audio backlog drops, zero video backlog drops and zero RTP write errors during playback. Mean server CPU was 1.221 cores. Peak private memory was 147.50 MiB, falling to 7.93 after all links closed. Chrome reported 3,813 freezes and 0.642% concealed audio samples overall. Continuous playout remains unproven.
+
+A second run stopped around minute 65 after a sustained ingress interruption. The full clients resumed, the original lightweight listeners did not. Added bounded ICE restarts and pause diagnostics to the fixture. The first 30-second restart test missed its count, then the 45-second per-path test passed across 12 restarted subscriptions. Separate 12-seat meeting, 48-seat class and revised 32-seat grant/revoke checks passed. The first 32-seat test had three missing videos immediately after pauses cleared. Local Rust checks, Chrome, Edge, hybrid, simulcast, isolated and impaired TURN, and local UDP and TCP Coturn checks passed.
+
+The next gate is to repeat the full trial with the restart-capable fixture across independent client hosts, including controlled outages. Require all paths to return, measure recovery gaps per receiver and investigate audio queue loss before raising any default. Keep the 15-second media gate strict even when pauses are intentional.
+
+## Earlier simultaneous rooms and classroom promotion
 
 See [ADR 0041](../adr/0041-classroom-join-waves.md) and [the measurement procedure](../testing/soak.md#simultaneous-rooms). A single 0.20 server ran three simultaneous three-person SFU rooms for 7,200 active seconds. All 480 browser checks passed. The mean server CPU load was 0.2065 cores. Peak private memory reached 22.32 MiB and fell to 5.39 MiB after leaving. There were 5,248,043 ingress packets, zero local drops, zero write errors and no remaining members or links.
 

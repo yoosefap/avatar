@@ -79,6 +79,9 @@ jobs:
         if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
       - run: node scripts/run-test.mjs --release --soak --cycles=1 --seconds=30 --seats=3 --rooms=2 --label=ci
         if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
+      - run: node scripts/run-test.mjs --release --classrooms --seats=5 --seconds=15 --label=ci
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
+      - run: node scripts/classrooms-report.mjs .lab/classes-ci.json
   dependencies:
     runs-on: ubuntu-latest
     steps:

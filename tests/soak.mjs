@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline'
 import { writeFile } from 'node:fs/promises'
 import { b, base, join, metrics, stats, wait } from './browser.mjs'
 
-function option(key, fallback, min, max) {
+export function option(key, fallback, min, max) {
   const n = Number(
     process.argv
       .find((arg) => arg.startsWith('--' + key + '='))
@@ -13,7 +13,7 @@ function option(key, fallback, min, max) {
   assert(Number.isInteger(n) && n >= min && n <= max, key)
   return n
 }
-function sampler(pid) {
+export function sampler(pid) {
   assert(process.platform === 'win32' && Number.isInteger(pid))
   const child = spawn(
     'pwsh',
@@ -57,7 +57,7 @@ function sampler(pid) {
     },
   }
 }
-function summary(rows) {
+export function summary(rows) {
   const first = rows[0],
     last = rows.at(-1)
   const mib = (value) => +(value / 1048576).toFixed(2)
@@ -76,7 +76,7 @@ function summary(rows) {
 export async function soak(pid) {
   let probe
   try {
-    const seats = option('seats', 6, 2, 11),
+    const seats = option('seats', 6, 2, 12),
       rooms = option('rooms', 1, 1, 8),
       seconds = option('seconds', 300, 15, 14400),
       cycles = option('cycles', 3, 1, 12)

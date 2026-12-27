@@ -24,7 +24,7 @@ Use two separate browser profiles for a rehearsal. Alex will teach. Sam will ask
 
 Above 16 seats, Avatar requests a camera limit of 15 frames per second and 540 kbit/s per publisher across encodings. With a single encoding, the client also scales the camera down by at least 1.5. Screen sharing keeps its own budget. In a large class a new speaker can take an extra 1.35 seconds to start connecting to all viewers. A viewer with a weak connection may see fewer live videos while audio continues.
 
-The example shows two permitted publishers with both cameras off. The **Publishing** count tracks grants, including the teacher. Muting a microphone retains the grant. At 32 to 40 seats there is room for the teacher and two other publishers. If admission or a new grant fails, release an unused grant and retry. The [admission policy](../adr/0041-classroom-join-waves.md) explains how the limit changes as students join.
+The example shows two permitted publishers with both cameras off. The **Publishing** count tracks grants, including the teacher. Muting a microphone retains the grant. At 31 to 48 seats there is room for the teacher and two other publishers. If admission or a new grant fails, release an unused grant and retry. The [admission policy](../adr/0042-classroom-pressure.md) explains how the limit changes as students join.
 
 **Audio only** affects what the person clicking it receives. **Block** stops the student's publication for the room. **Remove** disconnects the student. Use **Lock room** before removal to prevent a fresh join with the same invitation. Use **Unlock** when you are ready to admit new guests.
 

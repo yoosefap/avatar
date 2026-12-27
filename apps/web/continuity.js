@@ -85,19 +85,27 @@ export function stalled(link, stats, now) {
 // keyframe on this subscription only. Never restart healthy audio for this.
 export function needsKeyframe(link, stats, now) {
   let frames = 0,
+    video = 0,
     audio = 0
   for (const s of stats.values()) {
     if (s.type !== 'inbound-rtp') continue
-    if (s.kind === 'video') frames += s.framesDecoded || 0
+    if (s.kind === 'video') {
+      frames += s.framesDecoded || 0
+      video += s.packetsReceived || 0
+    }
     if (s.kind === 'audio') audio += s.packetsReceived || 0
   }
   const old = link.decode
   if (!old || old.frames !== frames || audio <= old.audio) {
-    link.decode = { frames, audio, since: now, tries: 0 }
+    link.decode = { frames, audio, video, since: now, tries: 0 }
     return false
   }
+  // A decoder receiving packets without a frame can use the first normal
+  // two-second poll. Keep the longer grace period on a quiet video path.
+  const firstWait = video > old.video ? 1800 : 2500
   old.audio = audio
-  if (old.tries >= 2 || now - old.since < (old.tries ? 5000 : 2500))
+  old.video = video
+  if (old.tries >= 2 || now - old.since < (old.tries ? 5000 : firstWait))
     return false
   old.since = now
   old.tries++

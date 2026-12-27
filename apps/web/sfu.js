@@ -1,5 +1,6 @@
 // The publisher sends q (small) and f (full) over one ICE transport.
 // Receivers keep separate VP8 sequence spaces and render only the selected track.
+import { cameraBudget } from './quality.js'
 import { t } from './ui.js'
 
 export function selectLayer(link, low) {
@@ -41,7 +42,7 @@ export async function connectSfu(
     ice,
     request,
     simulcast,
-    largeClass,
+    classSize,
     source,
     route,
     epoch,
@@ -54,6 +55,7 @@ export async function connectSfu(
     connected,
   },
 ) {
+  const budget = cameraBudget(classSize)
   const kinds = ['audio', 'video']
   const up = target === 'self',
     pc = new RTCPeerConnection(ice)
@@ -71,16 +73,8 @@ export async function connectSfu(
         ? publishVideo(pc)
         : pc.addTransceiver(k, {
             direction: up ? 'sendonly' : 'recvonly',
-            ...(up && largeClass && k === 'video'
-              ? {
-                  sendEncodings: [
-                    {
-                      maxBitrate: 540000,
-                      maxFramerate: 15,
-                      scaleResolutionDownBy: 1.5,
-                    },
-                  ],
-                }
+            ...(up && budget && k === 'video'
+              ? { sendEncodings: [{ ...budget }] }
               : {}),
           })
     link.senders[k] = tr.sender

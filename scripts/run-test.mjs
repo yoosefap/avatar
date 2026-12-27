@@ -19,9 +19,14 @@ env.RTC_PORT = String(port)
 // The scale fixture uses one loopback address for the entire classroom.
 if (
   process.argv.includes('--scale') &&
-  process.argv.some((a) => /^--seats=(3[3-9]|40)$/.test(a))
+  process.argv.some((a) => /^--seats=(3[3-9]|4[0-8])$/.test(a))
 )
-  env.RTC_SESSIONS_PER_IP = '40'
+  env.RTC_SESSIONS_PER_IP = '48'
+const classrooms = process.argv.includes('--classrooms')
+if (classrooms) {
+  env.RTC_SESSIONS_PER_IP = '96'
+  env.RTC_WS_ATTEMPTS_PER_IP = '128'
+}
 const simulcast = process.argv.includes('--simulcast')
 const workers = process.argv.find((arg) => arg.startsWith('--workers='))
 if (workers) env.RTC_WORKERS = workers.slice('--workers='.length)
@@ -49,7 +54,10 @@ try {
     await wait(100)
   }
   if (!ready || server.exitCode !== null) throw Error('server not ready')
-  if (process.argv.includes('--soak')) {
+  if (classrooms) {
+    const { run } = await import('../tests/classrooms.mjs')
+    await run(server.pid)
+  } else if (process.argv.includes('--soak')) {
     const { soak } = await import('../tests/soak.mjs')
     await soak(server.pid)
   } else

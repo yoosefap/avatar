@@ -46,9 +46,9 @@ The [release guide](docs/deployment/release.md) covers checksums, unsigned binar
 | Mode | Admission | How media travels |
 | --- | --- | --- |
 | Direct | Two people | One browser peer connection, potentially via TURN. A third join is denied. |
-| Automatic | Up to eleven | Starts with P2P. The third join stages SFU connections while the original call stays open. |
-| Server (SFU) | Up to eleven | Each participant publishes once and subscribes to other participants via the Rust selective forwarding unit. |
-| Classroom | Up to 40 | Always SFU. Only permitted publishers appear on stage. At 32–40 seats, at most three people including the teacher can publish at once. |
+| Automatic | Up to twelve | Starts with P2P. The third join stages SFU connections while the original call stays open. |
+| Server (SFU) | Up to twelve | Each participant publishes once and subscribes to other participants via the Rust selective forwarding unit. |
+| Classroom | Up to 48 | Always SFU. Only permitted publishers appear on stage. At 31–48 seats, at most three people including the teacher can publish at once. |
 
 ```mermaid
 flowchart LR
@@ -65,7 +65,7 @@ The diagram shows alternative media paths. TURN can relay a connection in either
 
 Automatic mode commits the switch after all three browsers acknowledge readiness. On migration failure the newcomer leaves and the original pair stays on its direct path. Once committed, the room remains on the SFU when someone leaves. Direct mode can reveal network addresses to the other person. Use `RTC_ALLOW_P2P=false` to enforce server routing. The SFU terminates media encryption. These limits govern admission and do not guarantee capacity.
 
-In class a student raises a hand and the teacher grants publication. The student starts their own microphone or camera. Revocation stops both from reaching others. If the class cannot admit another member, reduce the number of active publishers. Listeners open an uplink only on promotion. The [admission policy](docs/adr/0041-classroom-join-waves.md) explains the 121-link room budget. These are admission ceilings. Use the [resource probe](docs/testing/soak.md) to size your host.
+In class a student raises a hand and the teacher grants publication. The student starts their own microphone or camera. Revocation stops both from reaching others. If the class cannot admit another member, reduce the number of active publishers. Listeners open an uplink only on promotion. The [admission policy](docs/adr/0042-classroom-pressure.md) explains the 144-link room budget. These are admission ceilings. Use the [resource probe](docs/testing/soak.md) to size your host.
 
 ## During a call
 
@@ -119,7 +119,7 @@ node scripts/run-test.mjs --release
 node scripts/run-test.mjs --release --hybrid
 node scripts/run-test.mjs --release --simulcast
 node scripts/run-test.mjs --release --scale
-node scripts/run-test.mjs --release --scale --seats=11
+node scripts/run-test.mjs --release --scale --seats=12
 node scripts/run-test.mjs --release --scale --seats=32
 node scripts/run-test.mjs --release --scale --seats=40
 node scripts/run-test.mjs --release --soak
@@ -131,7 +131,7 @@ npm run coturn
 npm run coturn:tcp
 ```
 
-For a two-hour check of three simultaneous rooms see the [multi-room procedure](docs/testing/soak.md#simultaneous-rooms). A class of 40 from a single address requires a matching per-IP session limit. The local scale harness raises only its own test server limit for this case.
+See [two simultaneous 40-seat classes](docs/testing/soak.md#full-classrooms) for a two-hour test with 240 SFU connections. For more than 32 participants sharing one address, review the [per-IP limits](docs/deployment/internet.md#admission-limits). The test overrides only its own server settings.
 
 On Windows with an installed speech voice, run `./tests/audio-speech.ps1` for the additional offline speech fixture or `./tests/audio-speech.ps1 -Severe` for protected calls under 12.5% and 25% loss. Use the [network lab](docs/testing/network.md) to reproduce impairment phases and the [field guide](docs/testing/field.md) to compare two local JSON reports. Browser tests on one machine cannot confirm phone audio quality, a carrier change or public TURN reachability.
 

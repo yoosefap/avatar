@@ -5,7 +5,7 @@ const baseline = process.argv.includes('--baseline')
 const seats = Number(
   process.argv.find((arg) => arg.startsWith('--seats='))?.split('=')[1] || 5,
 )
-assert(Number.isInteger(seats) && seats >= 2 && seats <= (baseline ? 8 : 40))
+assert(Number.isInteger(seats) && seats >= 2 && seats <= (baseline ? 8 : 48))
 
 async function until(read, message) {
   for (let i = 0; i < 60; i++) {
@@ -203,7 +203,7 @@ async function run(count, classroom) {
   await Promise.all(pages.map((p) => p.close()))
 }
 try {
-  if (seats <= 11) await run(seats, false)
+  if (seats <= 12) await run(seats, false)
   await run(seats, true)
 } finally {
   await b.close()

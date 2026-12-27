@@ -170,3 +170,28 @@ test('video-only stalls trigger bounded keyframe requests while audio advances',
   assert.equal(tick(26000, 950, 10), false)
   assert.equal(tick(30000, 1100, 10), true)
 })
+
+test('a live video stream with a stuck decoder gets an earlier bounded refresh', async () => {
+  const { needsKeyframe } = await import('../apps/web/continuity.js')
+  const link = {}
+  const tick = (now, audio, video) =>
+    needsKeyframe(
+      link,
+      [
+        { type: 'inbound-rtp', kind: 'audio', packetsReceived: audio },
+        {
+          type: 'inbound-rtp',
+          kind: 'video',
+          packetsReceived: video,
+          framesDecoded: 10,
+        },
+      ],
+      now,
+    )
+  assert.equal(tick(0, 10, 20), false)
+  assert.equal(tick(1000, 20, 25), false)
+  assert.equal(tick(2000, 30, 30), true)
+  assert.equal(tick(4000, 40, 35), false)
+  assert.equal(tick(7000, 50, 40), true)
+  assert.equal(tick(14000, 60, 50), false)
+})

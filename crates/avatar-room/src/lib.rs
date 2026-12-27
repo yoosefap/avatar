@@ -62,7 +62,12 @@ impl<F: Publication> Room<F> {
     }
     /// Each granted speaker uses one uplink and up to seats - 1 subscriptions.
     fn publisher_limit(&self, seats: usize) -> usize {
-        CAPACITY.min(ROOM_LINKS / seats.max(1))
+        let limit = CAPACITY.min(ROOM_LINKS / seats.max(1));
+        if self.classroom && seats > 30 {
+            limit.min(3)
+        } else {
+            limit
+        }
     }
     fn publishers(&self) -> usize {
         self.members.values().filter(|m| m.allowed).count()
@@ -308,6 +313,12 @@ mod tests {
         assert_eq!(r.publishers(), 3);
         r.remove("15");
         assert_eq!(join(&mut r, 15, &owner), Err("full"));
+        assert_eq!(r.publisher_limit(30), 4);
+        assert_eq!(r.publisher_limit(31), 3);
+        assert_eq!(
+            r.publisher_limit(CLASS_CAPACITY) * CLASS_CAPACITY,
+            ROOM_LINKS
+        );
         for seats in 1..=CLASS_CAPACITY {
             let grants = seats.min(r.publisher_limit(seats));
             assert!(seats * grants <= ROOM_LINKS);

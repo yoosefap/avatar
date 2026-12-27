@@ -439,7 +439,7 @@ export function startSession() {
       links,
       ice,
       request: ++serial,
-      largeClass: state.classroom && Object.keys(state.members).length > 16,
+      classSize: state.classroom ? Object.keys(state.members).length : 0,
       simulcast,
       source,
       route: () => state?.route,

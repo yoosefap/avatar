@@ -292,6 +292,28 @@ export async function applyDirectBudget(link, manual, display) {
   return level
 }
 
+const standardClass = {
+  maxBitrate: 540000,
+  maxFramerate: 15,
+  scaleResolutionDownBy: 1.5,
+}
+const largeClass = {
+  maxBitrate: 360000,
+  maxFramerate: 12,
+  scaleResolutionDownBy: 2,
+}
+const fullClass = {
+  maxBitrate: 280000,
+  maxFramerate: 8,
+  scaleResolutionDownBy: 2,
+}
+
+export function cameraBudget(seats) {
+  if (seats > 36) return fullClass
+  if (seats > 30) return largeClass
+  return seats > 16 ? standardClass : null
+}
+
 export async function applySender(link, level, display, classSize = 0) {
   const audio = link.senders.audio
   if (level !== 3) link.repairUntil = 0
@@ -316,11 +338,11 @@ export async function applySender(link, level, display, classSize = 0) {
   if (!sender.track || sender.track.readyState !== 'live') return
   // A camera publication fans out to every listener. Preserve screen detail
   // and the stricter network limits, and restore the usual cap as seats leave.
-  const largeClass = !display && classSize > 16
+  const budget = display ? null : cameraBudget(classSize)
   if (
     link.applied === level &&
     link.source === sender.track &&
-    link.largeClass === largeClass
+    link.cameraBudget === budget
   )
     return
   const params = sender.getParameters()
@@ -337,11 +359,14 @@ export async function applySender(link, level, display, classSize = 0) {
   full.scaleResolutionDownBy = (display ? [1, 1, 1.5, 2] : [1, 1.5, 2, 2])[
     level
   ]
-  if (largeClass) {
-    full.maxBitrate = Math.min(full.maxBitrate, 540000)
-    full.maxFramerate = Math.min(full.maxFramerate, 15)
+  if (budget) {
+    full.maxBitrate = Math.min(full.maxBitrate, budget.maxBitrate)
+    full.maxFramerate = Math.min(full.maxFramerate, budget.maxFramerate)
     if (params.encodings.length === 1)
-      full.scaleResolutionDownBy = Math.max(1.5, full.scaleResolutionDownBy)
+      full.scaleResolutionDownBy = Math.max(
+        budget.scaleResolutionDownBy,
+        full.scaleResolutionDownBy,
+      )
   }
   const preview = params.encodings.find((e) => e.rid === 'q')
   if (preview && preview !== full) {
@@ -352,7 +377,7 @@ export async function applySender(link, level, display, classSize = 0) {
     preview.scaleResolutionDownBy = full.scaleResolutionDownBy * 2
   }
   await sender.setParameters(params)
-  link.largeClass = largeClass
+  link.cameraBudget = budget
   link.applied = level
   link.source = sender.track
 }

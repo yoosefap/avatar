@@ -36,7 +36,7 @@ Start with [admission limits](deployment/internet.md#admission-limits) for share
 | Did a phone recover after switching networks? | [Handover](testing/handover.md) | Record actual network transitions, both directions and any gaps. |
 | Did the browser interoperate with the Rust endpoint? | [Early experiment](roadmap/local-baseline.md) | [Echo observations](../experiments/results/echo.md) |
 
-[CPU, memory and capacity testing](testing/soak.md) · [Room budgets](adr/0041-classroom-join-waves.md)
+[CPU, memory and capacity testing](testing/soak.md) · [Room budgets](adr/0042-classroom-pressure.md)
 
 ## Research and history
 

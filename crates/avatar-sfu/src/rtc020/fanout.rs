@@ -107,7 +107,26 @@ async fn receive<T: Clone>(
     match rx.recv().await {
         Ok(item) => Ok(Some(item)),
         Err(broadcast::error::RecvError::Lagged(n)) => {
-            let skipped = n + rx.len() as u64;
+            // Late audio is independently playable. Keep only the newest
+            // three packets, bounding both catch-up and work under a live producer.
+            // Video may have lost a frame fragment and needs a fresh keyframe.
+            let mut skipped = n;
+            if !video {
+                for _ in 0..16 {
+                    if rx.len() <= 3 {
+                        break;
+                    }
+                    match rx.try_recv() {
+                        Ok(_) => skipped += 1,
+                        Err(broadcast::error::TryRecvError::Lagged(count)) => skipped += count,
+                        Err(_) => break,
+                    }
+                }
+            }
+            if video || rx.len() > 3 {
+                skipped += rx.len() as u64;
+                *rx = rx.resubscribe();
+            }
             stats.lagged.fetch_add(skipped, Relaxed);
             let counter = if video {
                 &stats.video_backlog
@@ -115,7 +134,6 @@ async fn receive<T: Clone>(
                 &stats.audio_backlog
             };
             counter.fetch_add(skipped, Relaxed);
-            *rx = rx.resubscribe();
             Ok(None)
         }
         Err(_) => Err(Error::Closed),
@@ -159,14 +177,14 @@ impl Feed {
     ) -> Result<(), Error> {
         let mut layers = [Layer::new(), Layer::new()];
         let mut epoch = self.epoch.load(Acquire);
-        let batch_limit = if video { 8 } else { 4 };
+        let batch_limit = if video { 4 } else { 2 };
         let mut batch = 0;
         let mut start = Instant::now();
         loop {
             // A delayed socket can deliver a burst to many subscribers in one
             // scheduler turn. Give their independent pumps a chance to drain
             // before a single source can fill even the smaller audio ring.
-            // Four audio packets can already represent 80 ms. A scheduler
+            // Two audio packets can already represent 40 ms. A scheduler
             // yield lets ready receivers drain without waiting for slow ones.
             if batch == batch_limit {
                 if start.elapsed() < Duration::from_millis(5) {
@@ -266,8 +284,8 @@ impl Feed {
         let stats = self.stats();
         let mut history = History::new();
         let mut active = false;
-        let send = |pkt: Arc<Packet>| async move {
-            match tokio::time::timeout(Duration::from_millis(250), out.send(&pkt)).await {
+        let send = async |pkt: &Packet| -> Result<bool, Error> {
+            match tokio::time::timeout(Duration::from_millis(250), out.send(pkt)).await {
                 Ok(Ok(())) => Ok(true),
                 Ok(Err(e)) => {
                     stats.errors.fetch_add(1, Relaxed);
@@ -315,7 +333,7 @@ impl Feed {
                         continue
                     }
                     if !active && let Some(f)=flag {f.store(true,Release)}
-                    active=send(pkt.clone()).await?;
+                    active=send(&pkt).await?;
                     if index!=0 && active {history.remember(epoch,pkt.sequence(),pkt)}
                 }
                 report=out.feedback()=>{
@@ -326,7 +344,7 @@ impl Feed {
                     for seq in feedback.missing{
                         if !view.enabled(index){break}
                         if let Some(pkt)=history.repair(self.epoch.load(Acquire),seq)
-                            && !send(pkt.clone()).await? {active=false;break}
+                            && !send(pkt).await? {active=false;break}
                     }
                 }
             }
@@ -468,6 +486,18 @@ mod tests {
         assert_eq!(cache.repair(3, 127), None);
     }
     #[tokio::test]
+    async fn video_overrun_discards_the_incomplete_frame() {
+        let (tx, mut rx) = broadcast::channel(64);
+        let stats = Counters::default();
+        for n in 0..65 {
+            tx.send(n).unwrap();
+        }
+        assert_eq!(receive(&mut rx, &stats, true).await.unwrap(), None);
+        assert!(rx.is_empty());
+        assert_eq!(stats.video_backlog.load(Relaxed), 65);
+        assert_eq!(stats.audio_backlog.load(Relaxed), 0);
+    }
+    #[tokio::test]
     async fn stalled_cursor_skips_backlog_without_blocking_healthy_cursors() {
         let (tx, mut slow) = broadcast::channel(16);
         let mut healthy = [tx.subscribe(), tx.subscribe()];
@@ -479,9 +509,12 @@ mod tests {
             }
         }
         assert_eq!(receive(&mut slow, &stats, false).await.unwrap(), None);
-        assert_eq!(stats.lagged.load(Relaxed), 256);
-        assert_eq!(stats.audio_backlog.load(Relaxed), 256);
+        assert_eq!(stats.lagged.load(Relaxed), 253);
+        assert_eq!(stats.audio_backlog.load(Relaxed), 253);
         assert_eq!(stats.video_backlog.load(Relaxed), 0);
+        for n in 253..256 {
+            assert_eq!(receive(&mut slow, &stats, false).await.unwrap(), Some(n));
+        }
         tx.send(256).unwrap();
         assert_eq!(receive(&mut slow, &stats, false).await.unwrap(), Some(256));
         drop(slow);

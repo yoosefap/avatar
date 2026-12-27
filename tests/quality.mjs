@@ -575,8 +575,12 @@ test('large class cap follows the roster and preserves screen and loss budgets',
     [17, 0, false, 540000, 15],
     [16, 0, false, 900000, 24],
     [32, 2, false, 165000, 10],
-    [32, 0, false, 540000, 15],
-    [32, 0, true, 1800000, 15],
+    [30, 0, false, 540000, 15],
+    [31, 0, false, 360000, 12],
+    [36, 0, false, 360000, 12],
+    [37, 0, false, 280000, 8],
+    [48, 2, false, 165000, 8],
+    [48, 0, true, 1800000, 15],
   ]) {
     await applySender(link, level, display, seats)
     assert.equal(
@@ -616,10 +620,11 @@ test('large class uses a smaller single camera and restores display resolution',
   }
   const link = { senders: { video } }
   for (const [size, level, display, scale] of [
-    [40, 0, false, 1.5],
+    [40, 0, false, 2],
     [32, 2, false, 2],
     [32, 0, true, 1],
-    [32, 0, false, 1.5],
+    [32, 0, false, 2],
+    [30, 0, false, 1.5],
     [16, 0, false, 1],
   ]) {
     await applySender(link, level, display, size)
