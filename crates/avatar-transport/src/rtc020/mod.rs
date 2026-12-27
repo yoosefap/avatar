@@ -305,20 +305,23 @@ impl Output {
     pub fn bind(&mut self, pt: u8) {
         self.payload = pt
     }
-    pub async fn send(&self, packet: Packet) -> Result<(), Error> {
+    pub async fn send(&self, packet: &Packet) -> Result<(), Error> {
         if self.payload == 0 {
             return Err(Error::Payload);
         }
-        let mut pkt = packet.0;
+        let incoming = &packet.0;
         // Only sequence, timestamp and marker belong to the same encoded stream.
-        pkt.header = rtc::rtp::Header {
-            version: 2,
-            ssrc: self.ssrc,
-            payload_type: self.payload,
-            marker: pkt.header.marker,
-            sequence_number: pkt.header.sequence_number,
-            timestamp: pkt.header.timestamp,
-            ..Default::default()
+        let pkt = rtc::rtp::Packet {
+            payload: incoming.payload.clone(),
+            header: rtc::rtp::Header {
+                version: 2,
+                ssrc: self.ssrc,
+                payload_type: self.payload,
+                marker: incoming.header.marker,
+                sequence_number: incoming.header.sequence_number,
+                timestamp: incoming.header.timestamp,
+                ..Default::default()
+            },
         };
 
         self.track.write_rtp(pkt).await.map_err(|_| Error::Write)
@@ -476,6 +479,38 @@ pub async fn open(net: &Network) -> Result<(Peer, Incoming), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn closing_peer_releases_transceiver_tracks() {
+        assert_track_released(true).await;
+    }
+
+    #[tokio::test]
+    async fn cancelling_peer_releases_transceiver_tracks() {
+        assert_track_released(false).await;
+    }
+
+    async fn assert_track_released(explicit_close: bool) {
+        let net = Network::parse("127.0.0.1", None, None).unwrap();
+        let track = {
+            let (peer, _rx) = open(&net).await.unwrap();
+            let outputs = peer.subscribe(2).await.unwrap();
+            let track = Arc::downgrade(&outputs[1].track);
+            drop(outputs);
+            assert!(track.upgrade().is_some());
+            if explicit_close {
+                peer.close().await.unwrap();
+            }
+            track
+        };
+        for _ in 0..20 {
+            if track.upgrade().is_none() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("closed peer retained its video track");
+    }
+
     #[test]
     fn refresh_only_the_requested_sender() {
         use rtc::rtcp::payload_feedbacks::full_intra_request::{FirEntry, FullIntraRequest};

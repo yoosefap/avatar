@@ -114,8 +114,23 @@ async fn guard(State(origins): State<Vec<String>>, req: Request, next: Next) -> 
     }
     res
 }
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+fn main() -> anyhow::Result<()> {
+    let workers = match std::env::var("RTC_WORKERS") {
+        Ok(value) => value.parse::<usize>()?,
+        Err(std::env::VarError::NotPresent) => {
+            std::thread::available_parallelism().map_or(2, |n| n.get().min(4))
+        }
+        Err(err) => return Err(err.into()),
+    };
+    anyhow::ensure!((1..=64).contains(&workers), "invalid RTC_WORKERS");
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(workers)
+        .enable_all()
+        .build()?
+        .block_on(run())
+}
+
+async fn run() -> anyhow::Result<()> {
     let port = std::env::var("RTC_PORT")
         .unwrap_or_else(|_| "8080".into())
         .parse::<u16>()?;

@@ -1,4 +1,5 @@
 [workspace]
+exclude = ["compat/webrtc-020"]
 members = ["apps/server","crates/*","compat/x25519-dalek","compat/p256","compat/p384"]
 resolver = "3"
 
@@ -33,6 +34,7 @@ strip = true
 
 
 [patch.crates-io]
+webrtc = { path = "compat/webrtc-020" }
 p256 = { path = "compat/p256" }
 p384 = { path = "compat/p384" }
 x25519-dalek = { path = "compat/x25519-dalek" }

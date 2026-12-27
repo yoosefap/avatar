@@ -6,12 +6,14 @@ use tokio::task::JoinSet;
 pub(super) struct View {
     ready: Arc<AtomicBool>,
     layer: AtomicUsize,
+    changed: tokio::sync::Notify,
 }
 impl View {
     pub(super) fn active() -> Self {
         Self {
             ready: Arc::new(AtomicBool::new(true)),
             layer: AtomicUsize::new(1),
+            changed: tokio::sync::Notify::new(),
         }
     }
     fn enabled(&self, index: usize) -> bool {
@@ -45,8 +47,11 @@ impl VideoGate {
         } else {
             1
         };
-        if self.view.layer.swap(layer, Release) != layer && on {
-            self.feed.keyframe()
+        if self.view.layer.swap(layer, Release) != layer {
+            self.view.changed.notify_waiters();
+            if on {
+                self.feed.keyframe()
+            }
         }
         Ok(low)
     }
@@ -66,11 +71,12 @@ struct History<T> {
 }
 impl<T> History<T> {
     fn new() -> Self {
-        Self {
-            slots: std::iter::repeat_with(|| None).take(128).collect(),
-        }
+        Self { slots: Vec::new() }
     }
     fn remember(&mut self, epoch: u64, seq: u16, pkt: T) {
+        if self.slots.is_empty() {
+            self.slots.resize_with(128, || None);
+        }
         self.slots[seq as usize % 128] = Some(Entry {
             epoch,
             sequence: seq,
@@ -80,7 +86,7 @@ impl<T> History<T> {
         });
     }
     fn repair(&mut self, epoch: u64, seq: u16) -> Option<&T> {
-        let entry = self.slots[seq as usize % 128].as_mut()?;
+        let entry = self.slots.get_mut(seq as usize % 128)?.as_mut()?;
         if entry.epoch != epoch
             || epoch & 1 == 0
             || entry.sequence != seq
@@ -209,6 +215,12 @@ impl Feed {
                 layer.last = Some(Instant::now());
                 source.refresh(id).await?;
             }
+            // The common in-order case does not need a temporary packet vector.
+            if layer.queue.next == Some(pkt.sequence()) && layer.queue.pending.is_empty() {
+                layer.queue.next = Some(pkt.sequence().wrapping_add(1));
+                self.dispatch(epoch, i + 1, pkt);
+                continue;
+            }
             let (ready, filled) = layer.queue.push(pkt.sequence(), pkt);
             if filled {
                 self.filled.fetch_add(1, Relaxed);
@@ -231,7 +243,7 @@ impl Feed {
         let mut history = History::new();
         let mut active = false;
         let send = |pkt: Arc<Packet>| async move {
-            match tokio::time::timeout(Duration::from_millis(250), out.send((*pkt).clone())).await {
+            match tokio::time::timeout(Duration::from_millis(250), out.send(&pkt)).await {
                 Ok(Ok(())) => Ok(true),
                 Ok(Err(e)) => {
                     stats.errors.fetch_add(1, Relaxed);
@@ -244,6 +256,24 @@ impl Feed {
             }
         };
         loop {
+            if index != 0 && view.layer.load(Acquire) != index {
+                // A paused layer must neither retain packets nor wake on every frame.
+                drop(rx);
+                history = History::new();
+                active = false;
+                loop {
+                    let changed = view.changed.notified();
+                    if view.layer.load(Acquire) == index {
+                        break;
+                    }
+                    tokio::select! {
+                        _ = changed => {},
+                        report = out.feedback() => { report?; }
+                    }
+                }
+                rx = self.streams[index].subscribe();
+                continue;
+            }
             tokio::select! {
                 item=receive(&mut rx,stats)=>{
                     let Some((epoch,pkt))=item? else{active=false;continue};
@@ -392,6 +422,8 @@ mod tests {
     #[test]
     fn replay_is_bounded_and_revocation_invalidates_it() {
         let mut cache = History::new();
+        assert_eq!(cache.repair(1, 65535), None);
+        assert_eq!(cache.slots.capacity(), 0);
         cache.remember(1, 65535, 42);
         assert_eq!(cache.repair(1, 65535), Some(&42));
         assert_eq!(cache.repair(2, 65535), None);

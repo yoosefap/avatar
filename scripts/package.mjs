@@ -56,6 +56,8 @@ try {
   assert.deepEqual(readdirSync(assets).sort(), [...files].sort())
   if (web) cpSync(assets, dir + '/web', { recursive: true })
   else {
+    for (const file of ['LICENSE-APACHE', 'LICENSE-MIT', 'README.md'])
+      copyFileSync('compat/webrtc-020/' + file, dir + '/webrtc-' + file)
     const host = execFileSync('rustc', ['-vV'], { encoding: 'utf8' }).match(
       /^host: ([^-]+)/m,
     )?.[1]
