@@ -26,6 +26,10 @@ Use a reachable HTTPS deployment for iPhone, iPad, Android, ChromeOS or a second
 
 The web ZIP contains the exact client for same-origin deployments. Serve its web directory at the origin root with correct MIME types. Route /api/ and /ws/ to the matching Avatar server, preserving the original Host and Origin and enabling WebSocket upgrades. Keep HTTPS, room creation controls and media routing configured. Opening the HTML directly or serving it without the backend will not enable calls.
 
+## Upgrading to 0.13.0
+
+Drain active rooms before replacing the server. Keep a copy of the previous binary and its matching web assets for rollback. The packaged server now uses WebRTC 0.20 by default. If you serve the optional web ZIP separately, update both together. Verify UDP reachability, TURN and media recovery before admitting participants. Meetings allow up to 12 seats and classes up to 48. These are admission ceilings. The two-hour shared-host test with two 40-seat classes recorded video interruptions and audio queue loss.
+
 ## Pilot boundaries
 
 Use trusted participants. A local address on one device cannot reach another device's loopback service. Before deploying beyond loopback, read the matching release's README, docs/deployment/internet.md and docs/security/threats.md in the repository. Use a valid TLS chain, restricted UDP access and private credentials. Treat invitations, local recordings and diagnostics as sensitive.

@@ -6,7 +6,7 @@
 
 One server executable includes the English and Persian Vue client, room controls and a selective forwarding unit (SFU). Two people can talk directly. In an automatic meeting, a third participant triggers a move to the SFU. Guests join in a browser. The running server needs no database, Node runtime or hosted conferencing engine.
 
-**Avatar 0.12.0 is a controlled pilot.** Use Avatar with trusted participants. Rooms are temporary, names are self-reported and an invitation grants access. The SFU can access media. Review the [security boundaries](docs/security/threats.md) before opening access beyond your computer.
+**Avatar 0.13.0 is a controlled pilot.** Use Avatar with trusted participants. Rooms are temporary, names are self-reported and an invitation grants access. The SFU can access media. Review the [security boundaries](docs/security/threats.md) before opening access beyond your computer.
 
 For a class on a constrained link, start with the [teacher walkthrough](docs/tutorials/classroom.md). Keep most participants listening, grant the floor as needed and try **Save data** before turning off video. Operators can tune [pending sockets and sessions per IP](docs/deployment/internet.md#admission-limits) and opt into [two-layer VP8 simulcast](docs/adr/0031-two-video-layers.md) with `RTC_SIMULCAST=true`. Leave it off until you have tested the extra encoding load on your presenters' devices.
 
@@ -93,7 +93,7 @@ The script uses a temporary secret, time-limited credentials and a restricted re
 
 ## Develop and verify
 
-Source builds use **webrtc 0.20.0** by default. Each subscriber has independent audio and video delivery. See [subscriber isolation and recovery](docs/adr/0038-default-transport.md) for queue bounds, loss handling and limitations. The [migration guide](docs/roadmap/webrtc-020.md) explains how to build the optional 0.17.4 fallback. Existing release binaries retain their original engine.
+Avatar 0.13.0 uses **webrtc 0.20.0** by default. Each subscriber has independent audio and video delivery. See [subscriber isolation and recovery](docs/adr/0038-default-transport.md) for queue bounds, loss handling and limitations. The [migration guide](docs/roadmap/webrtc-020.md) explains how to build the optional 0.17.4 fallback. Existing release binaries retain their original engine.
 
 The [workspace map](docs/architecture/overview.md) separates the Axum room API and WebSocket lifecycle from UDP forwarding. See the [signaling protocol](docs/protocols/signaling.md), [decision records](docs/adr/README.md) and [dependency notices](THIRD_PARTY_NOTICES.md). For Vue development, run the default server and `npm run dev` in separate terminals and open [127.0.0.1:5173](http://127.0.0.1:5173).
 

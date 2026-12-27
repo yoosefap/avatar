@@ -177,7 +177,7 @@ checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "avatar-core"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "serde",
  "uuid",
@@ -185,7 +185,7 @@ dependencies = [
 
 [[package]]
 name = "avatar-network"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -199,7 +199,7 @@ dependencies = [
 
 [[package]]
 name = "avatar-room"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "avatar-core",
  "serde",
@@ -209,7 +209,7 @@ dependencies = [
 
 [[package]]
 name = "avatar-server"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "avatar-core",
@@ -224,7 +224,7 @@ dependencies = [
 
 [[package]]
 name = "avatar-sfu"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "avatar-core",
@@ -235,7 +235,7 @@ dependencies = [
 
 [[package]]
 name = "avatar-signaling"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "avatar-core",
@@ -250,7 +250,7 @@ dependencies = [
 
 [[package]]
 name = "avatar-transport"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "async-trait",

@@ -1,6 +1,6 @@
 # Avatar · ICE recovery and transport migration
 
-## Two simultaneous 40-seat classrooms
+## Avatar 0.13.0 · Two simultaneous 40-seat classrooms
 
 See [ADR 0042](../adr/0042-classroom-pressure.md) and [full classroom checks](../testing/soak.md#full-classrooms). The new ceilings are 12 meeting seats, 48 class seats and 144 connections per room. Default global and per-IP limits are unchanged. The 0.20 scheduler yields sooner on bursts and keeps up to three recent speech packets on a lagged receiver. Camera caps follow the roster. Healthy audio and active incoming video packets can trigger earlier decoder refresh.
 

@@ -51,3 +51,4 @@ Historical reports describe the builds available at the time. For current setup 
 | [0.7](roadmap/phase8.md) · [0.8](roadmap/phase9.md) · [0.9](roadmap/phase10.md) | UDP recovery, network changes, packet loss and classroom scaling |
 | [0.10.0](roadmap/phase11.md) · [0.10.1](roadmap/phase12.md) · [0.11.0](roadmap/phase13.md) | Audio budgets, speech repair and cross-platform packages |
 | [0.12.0](roadmap/handoff.md) | Admission, browser modules, simulcast and [WebRTC migration gates](roadmap/webrtc-020.md) |
+| [0.13.0](roadmap/handoff.md) | WebRTC 0.20 by default, subscriber isolation, ICE recovery and [classroom load tests](testing/soak.md#full-classrooms) |
