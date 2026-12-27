@@ -7,7 +7,11 @@ import {
   needsKeyframe,
   reconnectPolicy,
 } from './continuity.js'
-import { selectedVideos, speakerTracker } from './subscriptions.js'
+import {
+  selectedVideos,
+  speakerTracker,
+  promotionDelay,
+} from './subscriptions.js'
 import { ui, t, english } from './ui.js'
 import { recordingSession } from './recording-session.js'
 import { connectSfu, selectLayer } from './sfu.js'
@@ -325,7 +329,8 @@ export function startSession() {
     readyEpoch = epoch
     send({ op: 'ready', epoch })
   }
-  function syncRoute() {
+  const pending = new Map()
+  function syncRoute(previousMembers) {
     const { route, epoch, members } = state
     const previous = $('route').textContent
     const ids = Object.keys(members).filter((id) => id !== uid)
@@ -373,6 +378,7 @@ export function startSession() {
       }
       return
     }
+    for (const id of pending.keys()) if (!members[id]?.allowed) drop(id)
     for (const target of ['self', ...ids]) {
       if (
         state.classroom &&
@@ -383,11 +389,26 @@ export function startSession() {
         if (tile) tile.frames.show(null, false)
         continue
       }
-      if (!links.has(target))
+      if (links.has(target) || pending.has(target)) continue
+      const start = () => {
+        pending.delete(target)
+        if (!state || stopped || !ui.online || links.has(target)) return
+        if (
+          state.classroom &&
+          target !== 'self' &&
+          !state.members[target]?.allowed
+        )
+          return
         connect(target).catch(() => {
           if (state?.epoch === epoch && epoch) send({ op: 'abort', epoch })
           else if (state?.route === 'sfu') note(errors.negotiation)
         })
+      }
+      const delay = state.classroom
+        ? promotionDelay(members, previousMembers, uid, target)
+        : 0
+      if (delay) pending.set(target, setTimeout(start, delay))
+      else start()
     }
     if (route === 'switching') {
       if (!transitionTimer)
@@ -405,6 +426,8 @@ export function startSession() {
   }
 
   function drop(target) {
+    clearTimeout(pending.get(target))
+    pending.delete(target)
     const l = links.get(target)
     if (!l) return
     links.delete(target)
@@ -416,6 +439,7 @@ export function startSession() {
       links,
       ice,
       request: ++serial,
+      largeClass: state.classroom && Object.keys(state.members).length > 16,
       simulcast,
       source,
       route: () => state?.route,
@@ -466,7 +490,10 @@ export function startSession() {
       ' / ' +
       state.publisherLimit
     for (const [id, tile] of tiles)
-      if (!state.members[id]) {
+      if (
+        !state.members[id] ||
+        (state.classroom && publishing && !state.members[id].allowed)
+      ) {
         drop(id)
         tile.frames.dispose()
         tile.box.remove()
@@ -474,7 +501,6 @@ export function startSession() {
         audioOnly.delete(id)
       }
     for (const [id, m] of Object.entries(state.members)) {
-      const tile = tileFor(id)
       const { row, label } = participantRow({
         id,
         member: m,
@@ -489,15 +515,16 @@ export function startSession() {
           render()
         },
       })
+      $('members').append(row)
+      if (state.classroom && publishing && !m.allowed) continue
+      const tile = tileFor(id)
       tile.letter.textContent = Array.from(m.name)[0]
       tile.label.textContent = label
-      tile.box.hidden = state.classroom && !m.allowed && publishing > 0
       if (id !== uid) {
         if (state.route === 'sfu' && links.has(id))
           attach(id, links.get(id).stream)
         showRemote(id, tile.video.srcObject)
       }
-      $('members').append(row)
     }
     layout()
     controls()
@@ -576,6 +603,7 @@ export function startSession() {
         break
       case 'state': {
         const old = mine()
+        const previousMembers = state?.members
         state = m
         updateRecording()
         if (!mine()?.allowed) {
@@ -593,7 +621,7 @@ export function startSession() {
         if (!m.members[focus]?.allowed) focus = ''
         if (!focus)
           focus = Object.keys(m.members).find((k) => m.members[k].sharing) || ''
-        syncRoute()
+        syncRoute(previousMembers)
         render()
         break
       }
@@ -667,6 +695,7 @@ export function startSession() {
     clearInterval(transitionTimer)
     readyEpoch = null
     closeDirect()
+    for (const id of pending.keys()) drop(id)
     audioOnly.clear()
     speaker = undefined
     trackSpeaker = speakerTracker()
@@ -815,6 +844,7 @@ export function startSession() {
       clearTimeout(deadline)
       if (stopped || ws !== sock) return
       ui.online = false
+      for (const id of pending.keys()) drop(id)
       stopRecording()
       sock.onclose = null
       path.reset()

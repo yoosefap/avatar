@@ -11,20 +11,53 @@ cargo build --locked --release
 node scripts/run-test.mjs --release --soak --label=current
 node scripts/run-test.mjs --release --soak --label=churn --cycles=6 --seconds=15
 node scripts/soak-report.mjs .lab/soak-current.json .lab/soak-churn.json
-node scripts/run-test.mjs --release --scale --seats=10
+node scripts/run-test.mjs --release --scale --seats=11
 node scripts/run-test.mjs --release --scale --seats=32
+node scripts/run-test.mjs --release --scale --seats=40
 ```
 
 For comparison, build the earlier revision with its own matching web assets in a separate worktree. Set `$env:AVATAR_TEST_SERVER` to the absolute path of that trusted executable, run the current soak harness with a distinct label and clear the override with `Remove-Item Env:AVATAR_TEST_SERVER`. The harness selects a free loopback signaling port and clears inherited RTC settings. Pass `--workers=8` to test an explicit pool size. Use a unique label per trial. Each completed cycle replaces the local JSON with all completed cycles so far. The reporting command rejects partial trials.
 
-Each run starts one server and creates a new SFU room per cycle. The default is three 300-second active windows with six Chrome contexts and synthetic media. Adjust `--seats` from 2 to 10, `--seconds` from 15 to 3600 and `--cycles` from 1 to 12. A longer unattended run can use six one-hour windows. CI uses a short four-seat smoke check.
+## Simultaneous rooms
+
+```powershell
+node scripts/run-test.mjs --release --soak --rooms=3 --seats=3 --cycles=1 --seconds=7200 --label=rooms2h
+node scripts/soak-report.mjs .lab/soak-rooms2h.json
+```
+
+Each run starts one server and creates a new set of SFU rooms per cycle. Use one to eight rooms and keep the total at or below 32 contexts. The per-room seat count is independent of the number of rooms. For the command above expect nine participants, 27 connections, 18 incoming audio paths and 18 decoded remote video paths. Each room uses its own invitation. At each media check compare every browser roster with the expected members of that room in memory. Persist only numbers, flags and browser version. Each room's `paths` array contains connected links, advancing audio paths and advancing decoded video paths in that order. A roster check cannot detect every possible media routing bug. The harness writes a partial report each minute. A missing media or roster check fails the overall trial after collecting the remaining observations. The default is three 300-second active windows with six Chrome contexts and synthetic media. Adjust `--seats` from 2 to 11, `--seconds` from 15 to 14400 and `--cycles` from 1 to 12. A longer unattended run can use six one-hour windows. CI uses a short check with two simultaneous three-person rooms.
 
 - Wait for connected peer states and moving audio packet and decoded video counters. Require audio from every other seat and at least three advancing video paths per seat when available. Repeat every 15 seconds and at the end. Short stalls between samples can be missed.
-- Every five seconds check N members, N² links and zero cumulative write errors. Record the server process CPU time, working set, private bytes, handles and threads alongside SFU counters. After leaving and closing the pages wait ten seconds. Require zero members, links and write errors. Empty invitations can persist until their normal expiry.
+- Every five seconds check R × N members, R × N² links for R rooms of N seats and zero cumulative write errors. Record the server process CPU time, working set, private bytes, handles and threads alongside SFU counters. After leaving and closing the pages wait ten seconds. Require zero members, links and write errors. Empty invitations can persist until their normal expiry.
 - Divide summed CPU time by summed elapsed active time. A value of 1.0 uses one logical CPU on average. P95 uses nearest rank on interval averages. Memory peaks are sampled maxima during active windows. Working set includes shared resident pages. Private bytes measure private committed memory. Neither is a live object count. Browser and relay processes are excluded from these counters but compete for the same host resources.
-- The scale checks count changing media streams and connected peers, exercise grant and revoke, and check cleanup. At 32 seats the fourth publisher must be rejected. Consult the [room budget](../adr/0039-classroom-capacity.md) and [deployment limits](../deployment/internet.md#admission-limits) before sizing a deployment.
+- The scale checks count changing media streams and connected peers, exercise grant and revoke, and check cleanup. At both 32 and 40 seats the fourth publisher must be rejected. Consult the [room budget](../adr/0041-classroom-join-waves.md) and [deployment limits](../deployment/internet.md#admission-limits) before sizing a deployment.
 
-## Windows lab results
+## Two-hour result with simultaneous rooms
+
+One Windows x64 release server running the default 0.20 engine with four Tokio workers shared its host with nine Chrome 159.0.8154.113 contexts. Three separate SFU rooms each had three synthetic camera and microphone sources. This run used the two-hour command above. All 1,441 readings had three rooms, nine participants, 27 connections and 187 server process handles. The longest sample interval was 5.045 seconds. All 480 roster and media checks passed. Each room reported nine connections, six advancing remote audio paths and six advancing decoded video paths at each check.
+
+| End minute | Mean logical cores in interval | Private MiB at end | Ingress packets in interval |
+| ---: | ---: | ---: | ---: |
+| 15 | 0.2197 | 22.20 | 655,375 |
+| 30 | 0.2163 | 22.27 | 655,764 |
+| 45 | 0.2063 | 22.27 | 655,750 |
+| 60 | 0.2296 | 22.27 | 656,223 |
+| 75 | 0.1994 | 22.30 | 656,127 |
+| 90 | 0.1949 | 22.30 | 656,212 |
+| 105 | 0.1918 | 22.30 | 656,286 |
+| 120 | 0.1938 | 22.32 | 656,306 |
+
+Across 7,200 active seconds the server averaged 0.2065 logical cores with a five-second P95 of 0.2964. The sampled working set peaked at 30.86 MiB. Private memory started at 21.04 MiB and peaked at 22.32 MiB. There were 5,248,043 ingress packets during the active window. Write errors, subscriber backlog drops and send timeouts stayed at zero. After exit the process held 5.39 MiB private and 105 handles. All members and links were gone. Three empty room invitations remained within their normal lifetime.
+
+## Capacity checks on the same host
+
+These shorter checks ran separately from the soak. A full meeting reached 121 connections with 110 advancing audio paths and 33 advancing videos. In a 40-seat class, the server reached 40, 80 and 120 links as the teacher promoted two guests. One viewer had a confirmed pause on one source during three checks. Full playback returned. The fourth grant was rejected and revocation and cleanup succeeded. The fixture increased its own loopback session quota to 40.
+
+The previous e9e95db server registered 1,674 audio backlog drops as the third publisher joined the 32-seat class. Its aggregate pause-count check failed on 21 viewer observations. Three 32-seat runs after [staggering subscription starts](../adr/0041-classroom-join-waves.md) reached 96 connections with zero local drops or observed shortfalls across six playback checks per run. The updated probe matches each browser connection to the source of its offer locally and only attributes a missing video to a pause when the same path was paused at both sample boundaries. No SDP is logged.
+
+These are synthetic same-host measurements. They cannot establish uninterrupted presentation between samples, speech intelligibility, video quality over public TURN or two-hour endurance of multiple full classrooms. Reproduce with separate load generators and representative networks before sizing deployment.
+
+## Historical Windows lab results before classroom join waves
 
 A single Windows x64 host with 20 logical processors ran both the release server and local Chrome clients. Both builds used webrtc 0.20.0. The comparison build was [494219f](https://github.com/yoosefap/avatar/commit/494219fa075d1b631a6d815950510808882b96e3). These comparisons preceded the final scheduler burst yield and the camera cap for classes above 16 seats. The candidate used the [lifetime patch](../adr/0040-peer-lifetime.md), the new packet path and four Tokio workers. All four runs used six SFU participants, 36 connections, 30 remote audio paths and a target of 18 advancing video paths. Values exclude negotiation and teardown from active CPU and packet counts.
 

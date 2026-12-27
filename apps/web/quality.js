@@ -340,6 +340,8 @@ export async function applySender(link, level, display, classSize = 0) {
   if (largeClass) {
     full.maxBitrate = Math.min(full.maxBitrate, 540000)
     full.maxFramerate = Math.min(full.maxFramerate, 15)
+    if (params.encodings.length === 1)
+      full.scaleResolutionDownBy = Math.max(1.5, full.scaleResolutionDownBy)
   }
   const preview = params.encodings.find((e) => e.rid === 'q')
   if (preview && preview !== full) {

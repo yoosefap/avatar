@@ -26,8 +26,8 @@ export function setupLobby({ room, created, prepare, stopped, note, join }) {
         )
       : on
         ? t(
-            'کلاس تا ۳۲ نفر. در کلاس کامل، مدرس و دو نفر دیگر می‌توانند هم‌زمان صحبت کنند.',
-            'Up to 32 participants. In a full class, the teacher and two guests can publish at once.',
+            'کلاس تا ۴۰ نفر. در کلاس کامل، مدرس و دو نفر دیگر می‌توانند هم‌زمان صحبت کنند.',
+            'Up to 40 participants. In a full class, the teacher and two guests can publish at once.',
           )
         : $('topology').value !== 'sfu'
           ? t(
@@ -35,8 +35,8 @@ export function setupLobby({ room, created, prepare, stopped, note, join }) {
               'Direct calls may expose your IP to the other person. Use SFU for media moderation.',
             )
           : t(
-              'جلسه تا ۱۰ نفر. همه می‌توانند صدا و تصویر بفرستند.',
-              'Up to 10 participants. Everyone can share audio and video.',
+              'جلسه تا ۱۱ نفر. همه می‌توانند صدا و تصویر بفرستند.',
+              'Up to 11 participants. Everyone can share audio and video.',
             )
   }
   $('mode').hidden = !!room

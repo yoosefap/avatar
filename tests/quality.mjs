@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { promotionDelay } from '../apps/web/subscriptions.js'
 import { preferRed } from '../apps/web/direct.js'
 import {
   classify,
@@ -583,5 +584,45 @@ test('large class cap follows the roster and preserves screen and loss budgets',
       cap,
     )
     assert.equal(encodings[1].maxFramerate, fps)
+  }
+})
+
+test('only existing classroom viewers stagger a fresh grant in groups of four', () => {
+  const members = Object.fromEntries(
+    Array.from({ length: 40 }, (_, i) => [String(i), { allowed: i === 0 }]),
+  )
+  const previous = { ...members, 0: { allowed: false } }
+  const delays = Object.keys(members)
+    .slice(1)
+    .map((id) => promotionDelay(members, previous, id, '0'))
+  assert.equal(Math.max(...delays), 1350)
+  assert.equal(new Set(delays).size, 10)
+  for (const ms of new Set(delays))
+    assert(delays.filter((d) => d === ms).length <= 4)
+  assert.equal(promotionDelay(members, previous, '0', 'self'), 0)
+  assert.equal(promotionDelay(members, members, '9', '0'), 0)
+  assert.equal(promotionDelay(members, null, '9', '0'), 0)
+  assert.equal(promotionDelay({ 0: {}, 9: {} }, previous, '9', '0'), 0)
+})
+
+test('large class uses a smaller single camera and restores display resolution', async () => {
+  let encodings = [{}]
+  const video = {
+    track: { readyState: 'live' },
+    getParameters: () => ({ encodings }),
+    setParameters: async (params) => {
+      encodings = params.encodings
+    },
+  }
+  const link = { senders: { video } }
+  for (const [size, level, display, scale] of [
+    [40, 0, false, 1.5],
+    [32, 2, false, 2],
+    [32, 0, true, 1],
+    [32, 0, false, 1.5],
+    [16, 0, false, 1],
+  ]) {
+    await applySender(link, level, display, size)
+    assert.equal(encodings[0].scaleResolutionDownBy, scale)
   }
 })

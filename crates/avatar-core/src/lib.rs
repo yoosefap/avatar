@@ -11,8 +11,8 @@ pub enum Mode {
 }
 
 use std::sync::Arc;
-pub const CAPACITY: usize = 10;
-pub const CLASS_CAPACITY: usize = 32;
+pub const CAPACITY: usize = 11;
+pub const CLASS_CAPACITY: usize = 40;
 pub const ROOM_LINKS: usize = CAPACITY * CAPACITY;
 pub trait Publication: Send + Sync + 'static {
     fn new(allowed: bool) -> Arc<Self>;

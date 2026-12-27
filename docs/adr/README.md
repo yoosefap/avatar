@@ -54,3 +54,5 @@
 [0039 · Classroom connections and room capacity](0039-classroom-capacity.md)
 
 [0040 · Release transceivers on teardown](0040-peer-lifetime.md)
+
+[0041 · Stagger classroom subscriptions and bound fan-out](0041-classroom-join-waves.md)

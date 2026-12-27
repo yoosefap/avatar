@@ -28,3 +28,21 @@ export function selectedVideos(rows, focus, speaker, manual) {
   }
   return selected
 }
+
+// Spread a new speaker's DTLS handshakes across the roster. Joining listeners
+// and the speaker itself must not wait for a promotion wave.
+export function promotionDelay(members, previous, uid, source) {
+  if (
+    source === 'self' ||
+    !previous?.[uid] ||
+    previous[source]?.allowed !== false
+  )
+    return 0
+  const ids = Object.keys(members)
+  if (ids.length <= 16) return 0
+  const index = ids
+    .filter((id) => id !== source)
+    .sort()
+    .indexOf(uid)
+  return Math.max(0, Math.floor(index / 4)) * 150
+}

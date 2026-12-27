@@ -54,15 +54,16 @@ Build the embedded client before compiling either server. Run the following from
 node tests/turn.mjs --release
 cargo run --locked --example compare -- .lab/turn-side-0.json .lab/turn-side-1.json
 node scripts/run-test.mjs --release --scale
-node scripts/run-test.mjs --release --scale --seats=10
+node scripts/run-test.mjs --release --scale --seats=11
 node scripts/run-test.mjs --release --scale --seats=32
+node scripts/run-test.mjs --release --scale --seats=40
 ```
 
 In the TURN fixture the first phase drops every seventh downstream channel datagram for 14 seconds. After full recovery a second phase drops three consecutive datagrams out of every twelve for ten seconds. Require audio packet and jitter buffer output growth while decoded video is held during the last three seconds. Following removal of each impairment, poll at 250 ms intervals for both sides to advance audio jitter buffer output, decoded frames and video presentation callbacks. Report the first such poll separately from recovery of the Normal indicator. These are aggregate downstream datagrams, so neither the impairment ratio nor a playout counter directly measures intelligibility. The final 2.5-second outage is checked separately using packet and decoded frame deltas.
 
 The same proxy then checks a fresh two-party P2P room with relay-only ICE. Both browsers must select a relay on each side of their single peer connection. Drop three consecutive channel datagrams per twelve for 10.5 seconds after signaling resumption. Verify audio progression in the last 2.5 seconds and media presentation after the impairment ends. This path bypasses SFU forwarding.
 
-The default scale probe runs a five-party meeting and a class on the same machine. The ten-seat variant fills a meeting. The 32-seat variant exercises a class only. See the [soak test](soak.md) for CPU and memory measurements. It checks rising packet and decoded frame counters, aggregate server link counts, granting, revocation, rejection of a fourth publisher and cleanup. The browser contexts share the host CPU and use synthetic devices. Avoid concurrent compilers for these trials. To reproduce the five-seat baseline use the new harness with a 0.8.0 server binary and add --baseline. The 0.8.0 relay baseline predates the explicit FEC negotiation check. See the [handoff](../roadmap/handoff.md) for measurements and limitations.
+The default scale probe runs a five-party meeting and a class on the same machine. The eleven-seat variant fills a meeting. The 32- and 40-seat variants exercise a class only. See the [soak test](soak.md) for CPU and memory measurements. It checks rising packet and decoded frame counters, aggregate server link counts, granting, revocation, rejection of a fourth publisher and cleanup. The browser contexts share the host CPU and use synthetic devices. Avoid concurrent compilers for these trials. To reproduce the five-seat baseline use the new harness with a 0.8.0 server binary and add --baseline. The 0.8.0 relay baseline predates the explicit FEC negotiation check. See the [handoff](../roadmap/handoff.md) for measurements and limitations.
 
 See [0024](../adr/0024-selective-subscriptions.md) for the current thresholds and admission policy. Earlier trial results below describe their original releases.
 

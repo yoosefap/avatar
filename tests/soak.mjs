@@ -36,11 +36,15 @@ function sampler(pid) {
       const counters = await metrics()
       const sample = JSON.parse(value)
       for (const name of [
+        'rooms',
         'members',
         'sfu_links',
         'write_errors_total',
         'ingress_packets_total',
         'subscriber_lag_drops_total',
+        'audio_backlog_drops_total',
+        'video_backlog_drops_total',
+        'subscriber_send_timeouts_total',
       ]) {
         const raw = new RegExp('^rtc_' + name + ' (\\d+)$', 'm').exec(counters)
         assert(raw, name)
@@ -72,15 +76,18 @@ function summary(rows) {
 export async function soak(pid) {
   let probe
   try {
-    const seats = option('seats', 6, 2, 10),
-      seconds = option('seconds', 300, 15, 3600),
+    const seats = option('seats', 6, 2, 11),
+      rooms = option('rooms', 1, 1, 8),
+      seconds = option('seconds', 300, 15, 14400),
       cycles = option('cycles', 3, 1, 12)
+    assert(rooms * seats <= 32, 'At most 32 browser contexts on one host')
     const label =
       process.argv.find((a) => a.startsWith('--label='))?.slice(8) || 'local'
     assert(/^[a-zA-Z0-9_-]{1,48}$/.test(label))
     probe = sampler(pid)
     const result = {
       seats,
+      rooms,
       seconds,
       cycles,
       browser: b.version(),
@@ -89,22 +96,60 @@ export async function soak(pid) {
     }
     console.log('Initial server', result.idle)
     for (let cycle = 1; cycle <= cycles; cycle++) {
-      const pages = [await join('Host', base)]
-      for (let i = 1; i < seats; i++)
-        pages.push(await join('Viewer ' + i, pages[0].url()))
+      const pages = []
+      const invites = new Set()
+      for (let room = 0; room < rooms; room++) {
+        const host = await join('Host ' + room, base)
+        pages.push(host)
+        invites.add(host.url())
+        for (let i = 1; i < seats; i++)
+          pages.push(await join('Viewer ' + i, host.url()))
+      }
+      assert.equal(invites.size, rooms)
+      const membership = await Promise.all(
+        pages.map((p) => p.evaluate(() => member)),
+      )
+      const rosters = pages.map((_, i) => {
+        const offset = Math.floor(i / seats) * seats
+        return membership.slice(offset, offset + seats).sort()
+      })
       const read = () => Promise.all(pages.map(stats))
       let prior = await read()
-      const moving = async () => {
+      const moving = async (sample) => {
         const rows = await read()
-        const ok = rows.every(
-          (r, i) =>
-            r.length === seats &&
-            r.every((v) => v.state === 'connected') &&
-            r.filter((v, j) => v.packets > prior[i][j]?.packets).length ===
-              seats - 1 &&
-            r.filter((v, j) => v.v > prior[i][j]?.v).length >=
-              Math.min(3, seats - 1),
+        const isolated = await Promise.all(
+          pages.map((p, i) =>
+            p.evaluate(
+              (expected) =>
+                JSON.stringify(window.roster) === JSON.stringify(expected),
+              rosters[i],
+            ),
+          ),
         )
+        const health = rows.map((r, i) => ({
+          connected: r.filter((v) => v.state === 'connected').length,
+          audio: r.filter(
+            (v, j) => v.packets > prior[i][j]?.packets && v.a > prior[i][j]?.a,
+          ).length,
+          video: r.filter((v, j) => v.v > prior[i][j]?.v).length,
+        }))
+        const ok =
+          isolated.every(Boolean) &&
+          health.every(
+            ({ connected, audio, video }, i) =>
+              rows[i].length === seats &&
+              connected === seats &&
+              audio === seats - 1 &&
+              video >= Math.min(3, seats - 1),
+          )
+        if (sample) {
+          sample.rostersOk = isolated.every(Boolean)
+          sample.paths = Array.from({ length: rooms }, (_, room) => {
+            const group = health.slice(room * seats, (room + 1) * seats)
+            const total = (key) => group.reduce((sum, r) => sum + r[key], 0)
+            return [total('connected'), total('audio'), total('video')]
+          })
+        }
         prior = rows
         return ok
       }
@@ -126,21 +171,25 @@ export async function soak(pid) {
           ),
         )
         const row = await probe.read()
-        assert.equal(row.members, seats)
-        assert.equal(row.sfu_links, seats * seats)
+        assert(row.rooms >= rooms)
+        assert.equal(row.members, rooms * seats)
+        assert.equal(row.sfu_links, rooms * seats * seats)
         assert.equal(row.write_errors_total, 0)
         if (k % 3 === 0 || k === windows) {
-          row.moving = await moving()
-          assert(row.moving, 'Audio or video stalled')
+          row.moving = await moving(row)
+          if (!row.moving)
+            console.warn('Media or roster check failed', cycle, k)
         }
         rows.push(row)
-        if (k % 12 === 0) console.log('Active', cycle, summary(rows))
+        if (k % 12 === 0) {
+          console.log('Active', cycle, summary(rows))
+          await writeFile(
+            '.lab/soak-' + label + '.json',
+            JSON.stringify({ ...result, active: rows }),
+          )
+        }
       }
-      await Promise.all(
-        pages.map((p) =>
-          p.evaluate(() => signal.send(JSON.stringify({ op: 'leave' }))),
-        ),
-      )
+      await Promise.all(pages.map((p) => p.click('#leave')))
       await Promise.all(pages.map((p) => p.close()))
       await wait(10000)
       const idle = await probe.read()
@@ -154,6 +203,10 @@ export async function soak(pid) {
       )
       console.log('Completed', cycle, summary(rows), 'After teardown', idle)
     }
+    assert(
+      result.runs.every((run) => run.rows.every((r) => r.moving !== false)),
+      'Media or roster check failed',
+    )
   } finally {
     probe?.close()
     await b.close()

@@ -1,6 +1,14 @@
 # Avatar · ICE recovery and transport migration
 
-## Resource lifetime and larger rooms
+## Simultaneous rooms and classroom promotion
+
+See [ADR 0041](../adr/0041-classroom-join-waves.md) and [the measurement procedure](../testing/soak.md#simultaneous-rooms). A single 0.20 server ran three simultaneous three-person SFU rooms for 7,200 active seconds. All 480 browser checks passed. The mean server CPU load was 0.2065 cores. Peak private memory reached 22.32 MiB and fell to 5.39 MiB after leaving. There were 5,248,043 ingress packets, zero local drops, zero write errors and no remaining members or links.
+
+The old 32-seat workload failed with 1,674 audio backlog drops and 21 unexplained video observations. Three reruns with staggered subscriptions, smaller camera encodings and shorter audio batches passed with zero local drops and no observed shortfalls. A separate 40-person class reached 120 links and returned to full video after one viewer paused one source. An eleven-person meeting reached 121 links. Chrome and Edge checks passed, including relay isolation with 436 induced drops for one viewer while two healthy viewers advanced. The local Coturn fixture initially failed because Docker Desktop was stopped. After starting Docker, both UDP and TCP relay-only trials retained the session and resumed audio and video after ICE restart.
+
+The large rooms were short separate runs. The next gate is a sustained test of multiple full classrooms with separate client hosts, controlled bandwidth and real mobile handovers. Track presentation gaps, speech quality and transport changes per path. Keep the 32-session per-IP production default unless a deployment needs more shared-address seats.
+
+## Earlier resource lifetime and larger rooms
 
 Read [the measurements and commands](../testing/soak.md), [admission changes](../adr/0039-classroom-capacity.md) and [the peer lifetime decision](../adr/0040-peer-lifetime.md). A new weak-reference test failed on the published webrtc 0.20.0 after close. The local compatibility patch now passes explicit close and owner cancellation. In three five-minute six-seat meetings on one process per build, sampled peak private memory was 50.24 MiB on 494219f and 25.81 MiB on the candidate. A separate six-cycle test using the same browser build for both runs ended at 66.07 and 5.26 MiB respectively. CPU results varied by run length.
 

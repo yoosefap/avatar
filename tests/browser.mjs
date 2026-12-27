@@ -68,7 +68,15 @@ async function stats(p) {
             }
             if (s.type === 'outbound-rtp') out += s.packetsSent || 0
           }
-          return { state: pc.connectionState, v, a, out, packets, concealed }
+          return {
+            state: pc.connectionState,
+            v,
+            a,
+            out,
+            packets,
+            concealed,
+            paused: pausedPeer(pc),
+          }
         }),
     ),
   )

@@ -5,7 +5,7 @@ const baseline = process.argv.includes('--baseline')
 const seats = Number(
   process.argv.find((arg) => arg.startsWith('--seats='))?.split('=')[1] || 5,
 )
-assert(Number.isInteger(seats) && seats >= 2 && seats <= (baseline ? 8 : 32))
+assert(Number.isInteger(seats) && seats >= 2 && seats <= (baseline ? 8 : 40))
 
 async function until(read, message) {
   for (let i = 0; i < 60; i++) {
@@ -56,16 +56,19 @@ async function run(count, classroom) {
     await wait(750)
     const after = await read()
     return after.map((rows, i) => {
-      let audio = 0,
+      let paused = 0,
+        audio = 0,
         video = 0
       rows.forEach((s, j) => {
         const prev = before[i][j]
         if (s.packets > prev?.packets) audio++
         if (s.v > prev?.v) video++
+        else if (s.paused && prev?.paused && s.packets > prev.packets) paused++
       })
       return {
         audio,
         video,
+        paused,
         links: rows.filter((s) => s.state === 'connected').length,
       }
     })
@@ -128,7 +131,8 @@ async function run(count, classroom) {
         )
         console.log('verified publishers', n + 1, 'links', links)
       }
-      if (count === 32) {
+      if (count >= 32) {
+        assert.equal(await host.locator('#grid .tile').count(), promote + 1)
         // Adaptive video can deliberately pause a source to protect audio.
         // Count only pauses acknowledged by the server, require every audio
         // path throughout and verify full video returns before revoking.
@@ -141,9 +145,8 @@ async function run(count, classroom) {
             assert.equal(row.links, promote + 1)
             assert.equal(row.audio, i <= promote ? promote : promote + 1)
             if (row.video === row.audio) continue
-            const paused = await pages[i].evaluate(() => pausedSources.size)
-            console.log('Playback shortfall', { i, ...row, paused })
-            if (row.video + paused !== row.audio) gaps++
+            console.log('Playback shortfall', { i, ...row })
+            if (row.video + row.paused !== row.audio) gaps++
           }
         }
         assert.equal(gaps, 0, 'Unexplained playback gaps')
@@ -200,7 +203,7 @@ async function run(count, classroom) {
   await Promise.all(pages.map((p) => p.close()))
 }
 try {
-  if (seats <= 10) await run(seats, false)
+  if (seats <= 11) await run(seats, false)
   await run(seats, true)
 } finally {
   await b.close()

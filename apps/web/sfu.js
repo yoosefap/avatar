@@ -41,6 +41,7 @@ export async function connectSfu(
     ice,
     request,
     simulcast,
+    largeClass,
     source,
     route,
     epoch,
@@ -70,6 +71,17 @@ export async function connectSfu(
         ? publishVideo(pc)
         : pc.addTransceiver(k, {
             direction: up ? 'sendonly' : 'recvonly',
+            ...(up && largeClass && k === 'video'
+              ? {
+                  sendEncodings: [
+                    {
+                      maxBitrate: 540000,
+                      maxFramerate: 15,
+                      scaleResolutionDownBy: 1.5,
+                    },
+                  ],
+                }
+              : {}),
           })
     link.senders[k] = tr.sender
   }

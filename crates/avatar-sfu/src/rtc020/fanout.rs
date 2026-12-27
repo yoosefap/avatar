@@ -159,13 +159,16 @@ impl Feed {
     ) -> Result<(), Error> {
         let mut layers = [Layer::new(), Layer::new()];
         let mut epoch = self.epoch.load(Acquire);
+        let batch_limit = if video { 8 } else { 4 };
         let mut batch = 0;
         let mut start = Instant::now();
         loop {
             // A delayed socket can deliver a burst to many subscribers in one
             // scheduler turn. Give their independent pumps a chance to drain
             // before a single source can fill even the smaller audio ring.
-            if batch == 8 {
+            // Four audio packets can already represent 80 ms. A scheduler
+            // yield lets ready receivers drain without waiting for slow ones.
+            if batch == batch_limit {
                 if start.elapsed() < Duration::from_millis(5) {
                     tokio::task::yield_now().await;
                 }
@@ -298,7 +301,14 @@ impl Feed {
             }
             tokio::select! {
                 item=receive(&mut rx,stats,index != 0)=>{
-                    let Some((epoch,pkt))=item? else{active=false;continue};
+                    let Some((epoch,pkt))=item? else{
+                        active=false;
+                        if let Some(f)=flag && view.enabled(index) {
+                            f.store(true,Release);
+                            history=History::new();
+                        }
+                        continue
+                    };
                     if !view.enabled(index) || self.epoch.load(Acquire)!=epoch{
                         if !view.ready.load(Acquire){stats.skipped.fetch_add(1,Relaxed);}
                         active=false;
