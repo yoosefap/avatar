@@ -558,3 +558,30 @@ test('P2P feedback coalesces overlapping encoder changes and keeps stricter loca
   await applyDirectBudget(link, 0, false)
   assert.deepEqual(history, [0, 165000, 420000])
 })
+
+test('large class cap follows the roster and preserves screen and loss budgets', async () => {
+  let encodings = [{ rid: 'q' }, { rid: 'f' }]
+  const video = {
+    track: { readyState: 'live' },
+    getParameters: () => ({ encodings }),
+    setParameters: async (params) => {
+      encodings = params.encodings
+    },
+  }
+  const link = { senders: { video } }
+  for (const [seats, level, display, cap, fps] of [
+    [16, 0, false, 900000, 24],
+    [17, 0, false, 540000, 15],
+    [16, 0, false, 900000, 24],
+    [32, 2, false, 165000, 10],
+    [32, 0, false, 540000, 15],
+    [32, 0, true, 1800000, 15],
+  ]) {
+    await applySender(link, level, display, seats)
+    assert.equal(
+      encodings.reduce((sum, e) => sum + e.maxBitrate, 0),
+      cap,
+    )
+    assert.equal(encodings[1].maxFramerate, fps)
+  }
+})

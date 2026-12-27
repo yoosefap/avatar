@@ -88,7 +88,7 @@ impl Session {
             let publisher = members
                 .get(if up { &self.uid } else { &target })
                 .context("source")?;
-            ensure!(up || !room.classroom || publisher.allowed, "listener");
+            ensure!(!room.classroom || publisher.allowed, "listener");
             (publisher.feed.clone(), room.reserve_link()?)
         };
         #[cfg(feature = "rtc020")]
@@ -209,13 +209,11 @@ impl Session {
                         )
                         .await?;
                         if target == "self"
-                            && self
-                                .app
-                                .rooms
-                                .lock()
-                                .await
-                                .get(&self.room)
-                                .is_none_or(|r| r.route.is_sfu())
+                            && self.app.rooms.lock().await.get(&self.room).is_none_or(|r| {
+                                r.route.is_sfu()
+                                    && (!r.classroom
+                                        || r.members.get(&self.uid).is_some_and(|m| m.allowed))
+                            })
                         {
                             return Ok(false);
                         }
@@ -252,9 +250,13 @@ impl Session {
             .peers
             .keys()
             .filter(|k| {
-                let member = &msg["members"][k.as_str()];
-                *k != "self"
-                    && (member.is_null() || (msg["classroom"] == true && member["allowed"] != true))
+                let id = if *k == "self" {
+                    self.uid.as_str()
+                } else {
+                    k.as_str()
+                };
+                let member = &msg["members"][id];
+                member.is_null() || (msg["classroom"] == true && member["allowed"] != true)
             })
             .cloned()
             .collect();

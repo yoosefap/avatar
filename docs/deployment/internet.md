@@ -47,6 +47,7 @@ Avatar reads process environment variables at startup. It does not load a .env f
 
 | Setting | Default and validation |
 | --- | --- |
+| `RTC_WORKERS` | Tokio worker threads, 1–64. Defaults to available parallelism capped at four. Benchmark larger pools against your load. |
 | `RTC_BIND`, `RTC_PORT` | 127.0.0.1 and 8080. Bind a specific IPv4 interface. |
 | `RTC_ORIGIN`, `RTC_CERT`, `RTC_KEY` | HTTPS origin without a trailing slash, full chain and key in PEM. Port must match the listener. Required off loopback. |
 | `RTC_CREATE_KEY` | Required with HTTPS. Protects creation and metrics. Guests receive only an invite. |
@@ -75,7 +76,7 @@ The first frame must arrive within eight seconds. An idle socket reserves only p
 
 For a classroom on a shared network, start with staggered joins. Check `rtc_pending_ws`, `rtc_members`, reconnects and refusal counts at the edge before tuning. A school, mobile carrier NAT or reverse proxy can present one address for many participants. The server ignores forwarded IP headers. Enforce separate client limits and request timeouts at a trusted proxy before raising its shared quota. Keep the per-IP pending ceiling below the global one.
 
-The per-room budget remains 64 SFU peer connections. An eight-person meeting with full subscriptions can use all 64. Size CPU, bandwidth, UDP ports and TURN allocations separately. The configured session limit gives no throughput guarantee.
+The per-room budget is 100 SFU peer connections. A ten-person meeting can use all 100. A 32-person class uses 32 with the teacher alone publishing and 96 with two more speakers. Plan one UDP port per live link plus headroom for reconnects and other rooms. A range of 16 ports will run out before a full class connects. See [capacity testing](../testing/soak.md). Size CPU, bandwidth, UDP ports and TURN allocations separately. The configured session limit gives no throughput guarantee.
 
 ## Verify reachability
 
@@ -87,6 +88,6 @@ The per-room budget remains 64 SFU peer connections. An eight-person meeting wit
 
 ## Monitor and restrict access
 
-GET /health checks HTTP reachability. GET /metrics requires the creation bearer key when configured. Monitor `rtc_rooms`, `rtc_members`, `rtc_sfu_links`, `rtc_session_resumes_total`, `rtc_ingress_packets_total`, `rtc_ingress_payload_bytes_total` and `rtc_write_errors_total`. SFU ingress counters exclude P2P traffic. Compare `rtc_rtp_waiting_for_pair_total` (RTP sends skipped during initial setup or ICE restart) with `rtc_write_errors_total` (failed writes). A short rise in skipped sends during restart can coincide with a playback gap. Continued growth after recovery warrants checking the selected pair and UDP reachability. Check `rtc_subscriber_lag_drops_total` for skipped subscriber backlog and timed-out enqueues. This counter measures local pressure and does not count Internet packet loss. Keep diagnostics private.
+GET /health checks HTTP reachability. GET /metrics requires the creation bearer key when configured. Monitor `rtc_rooms`, `rtc_members`, `rtc_sfu_links`, `rtc_session_resumes_total`, `rtc_ingress_packets_total`, `rtc_ingress_payload_bytes_total` and `rtc_write_errors_total`. SFU ingress counters exclude P2P traffic. Compare `rtc_rtp_waiting_for_pair_total` (RTP sends skipped during initial setup or ICE restart) with `rtc_write_errors_total` (failed writes). A short rise in skipped sends during restart can coincide with a playback gap. Continued growth after recovery warrants checking the selected pair and UDP reachability. Check `rtc_subscriber_lag_drops_total` for skipped subscriber backlog and timed-out enqueues. The 0.20 server also exports `rtc_audio_backlog_drops_total`, `rtc_video_backlog_drops_total` and `rtc_subscriber_send_timeouts_total` to distinguish skipped queues from stalled writes. The aggregate counter measures local pressure and does not count Internet packet loss. Keep diagnostics private.
 
 The invite is reusable. Lock before removal. SFU media terminates at the server. Add verified identity, edge rate limits, abuse protection, relay monitoring and dependency review before widening exposure. Never log SDP, secrets, invitations or signaling bodies. See the [security model](../security/threats.md).

@@ -292,7 +292,7 @@ export async function applyDirectBudget(link, manual, display) {
   return level
 }
 
-export async function applySender(link, level, display) {
+export async function applySender(link, level, display, classSize = 0) {
   const audio = link.senders.audio
   if (level !== 3) link.repairUntil = 0
   // Preserve the negotiated audio transport. Cap Opus before reducing video.
@@ -314,7 +314,15 @@ export async function applySender(link, level, display) {
   }
   const sender = link.senders.video
   if (!sender.track || sender.track.readyState !== 'live') return
-  if (link.applied === level && link.source === sender.track) return
+  // A camera publication fans out to every listener. Preserve screen detail
+  // and the stricter network limits, and restore the usual cap as seats leave.
+  const largeClass = !display && classSize > 16
+  if (
+    link.applied === level &&
+    link.source === sender.track &&
+    link.largeClass === largeClass
+  )
+    return
   const params = sender.getParameters()
   const enc = params.encodings?.[0]
   if (!enc) return
@@ -329,6 +337,10 @@ export async function applySender(link, level, display) {
   full.scaleResolutionDownBy = (display ? [1, 1, 1.5, 2] : [1, 1.5, 2, 2])[
     level
   ]
+  if (largeClass) {
+    full.maxBitrate = Math.min(full.maxBitrate, 540000)
+    full.maxFramerate = Math.min(full.maxFramerate, 15)
+  }
   const preview = params.encodings.find((e) => e.rid === 'q')
   if (preview && preview !== full) {
     preview.active = full.active
@@ -338,6 +350,7 @@ export async function applySender(link, level, display) {
     preview.scaleResolutionDownBy = full.scaleResolutionDownBy * 2
   }
   await sender.setParameters(params)
+  link.largeClass = largeClass
   link.applied = level
   link.source = sender.track
 }

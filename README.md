@@ -46,9 +46,9 @@ The [release guide](docs/deployment/release.md) covers checksums, unsigned binar
 | Mode | Admission | How media travels |
 | --- | --- | --- |
 | Direct | Two people | One browser peer connection, potentially via TURN. A third join is denied. |
-| Automatic | Up to eight | Starts with P2P. The third join stages SFU connections while the original call stays open. |
-| Server (SFU) | Up to eight | Each participant publishes once and subscribes to other participants via the Rust selective forwarding unit. |
-| Classroom | Up to sixteen | Always SFU. Only permitted publishers appear on stage. At sixteen seats, at most three people including the teacher can publish at once. |
+| Automatic | Up to ten | Starts with P2P. The third join stages SFU connections while the original call stays open. |
+| Server (SFU) | Up to ten | Each participant publishes once and subscribes to other participants via the Rust selective forwarding unit. |
+| Classroom | Up to 32 | Always SFU. Only permitted publishers appear on stage. At 32 seats, at most three people including the teacher can publish at once. |
 
 ```mermaid
 flowchart LR
@@ -65,7 +65,7 @@ The diagram shows alternative media paths. TURN can relay a connection in either
 
 Automatic mode commits the switch after all three browsers acknowledge readiness. On migration failure the newcomer leaves and the original pair stays on its direct path. Once committed, the room remains on the SFU when someone leaves. Direct mode can reveal network addresses to the other person. Use `RTC_ALLOW_P2P=false` to enforce server routing. The SFU terminates media encryption. These limits govern admission and do not guarantee capacity.
 
-In class a student raises a hand and the teacher grants publication. The student starts their own microphone or camera. Revocation stops both from reaching others. If the class cannot admit another member, reduce the number of active publishers. The [admission policy](docs/adr/0024-selective-subscriptions.md) explains the 64-peer budget.
+In class a student raises a hand and the teacher grants publication. The student starts their own microphone or camera. Revocation stops both from reaching others. If the class cannot admit another member, reduce the number of active publishers. Listeners open an uplink only on promotion. The [admission policy](docs/adr/0039-classroom-capacity.md) explains the 100-link room budget. These are admission ceilings. Use the [resource probe](docs/testing/soak.md) to size your host.
 
 ## During a call
 
@@ -97,7 +97,7 @@ Source builds use **webrtc 0.20.0** by default. Each subscriber has independent 
 
 The [workspace map](docs/architecture/overview.md) separates the Axum room API and WebSocket lifecycle from UDP forwarding. See the [signaling protocol](docs/protocols/signaling.md), [decision records](docs/adr/README.md) and [dependency notices](THIRD_PARTY_NOTICES.md). For Vue development, run the default server and `npm run dev` in separate terminals and open [127.0.0.1:5173](http://127.0.0.1:5173).
 
-Run from a fresh PowerShell 7 session after building the web client. The browser suite uses installed Chrome and synthetic media. Run media probes sequentially. The 16-seat test is a separate local check.
+Run from a fresh PowerShell 7 session after building the web client. The browser suite uses installed Chrome and synthetic media. Run media probes sequentially. Run the larger capacity and resource checks on an isolated local host.
 
 ```powershell
 cargo fmt --all -- --check
@@ -119,8 +119,10 @@ node scripts/run-test.mjs --release
 node scripts/run-test.mjs --release --hybrid
 node scripts/run-test.mjs --release --simulcast
 node scripts/run-test.mjs --release --scale
-node scripts/run-test.mjs --release --scale --seats=8
-node scripts/run-test.mjs --release --scale --seats=16
+node scripts/run-test.mjs --release --scale --seats=10
+node scripts/run-test.mjs --release --scale --seats=32
+node scripts/run-test.mjs --release --soak
+node scripts/soak-report.mjs .lab/soak-local.json
 $env:BROWSER='msedge'
 node scripts/run-test.mjs --release
 Remove-Item Env:BROWSER

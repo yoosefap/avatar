@@ -102,11 +102,19 @@ impl<T> History<T> {
 async fn receive<T: Clone>(
     rx: &mut broadcast::Receiver<T>,
     stats: &Counters,
+    video: bool,
 ) -> Result<Option<T>, Error> {
     match rx.recv().await {
         Ok(item) => Ok(Some(item)),
         Err(broadcast::error::RecvError::Lagged(n)) => {
-            stats.lagged.fetch_add(n + rx.len() as u64, Relaxed);
+            let skipped = n + rx.len() as u64;
+            stats.lagged.fetch_add(skipped, Relaxed);
+            let counter = if video {
+                &stats.video_backlog
+            } else {
+                &stats.audio_backlog
+            };
+            counter.fetch_add(skipped, Relaxed);
             *rx = rx.resubscribe();
             Ok(None)
         }
@@ -151,7 +159,19 @@ impl Feed {
     ) -> Result<(), Error> {
         let mut layers = [Layer::new(), Layer::new()];
         let mut epoch = self.epoch.load(Acquire);
+        let mut batch = 0;
+        let mut start = Instant::now();
         loop {
+            // A delayed socket can deliver a burst to many subscribers in one
+            // scheduler turn. Give their independent pumps a chance to drain
+            // before a single source can fill even the smaller audio ring.
+            if batch == 8 {
+                if start.elapsed() < Duration::from_millis(5) {
+                    tokio::task::yield_now().await;
+                }
+                batch = 0;
+                start = Instant::now();
+            }
             let deadline = layers.iter().filter_map(|l| l.queue.deadline).min();
             let incoming = match deadline {
                 Some(t) if Instant::now() >= t => None,
@@ -177,6 +197,7 @@ impl Feed {
                 continue;
             };
             let pkt = result?;
+            batch += 1;
             if pkt.payload_type() != pt {
                 return Err(Error::Payload);
             }
@@ -251,6 +272,7 @@ impl Feed {
                 }
                 Err(_) => {
                     stats.lagged.fetch_add(1, Relaxed);
+                    stats.send_timeouts.fetch_add(1, Relaxed);
                     Ok(false)
                 }
             }
@@ -275,7 +297,7 @@ impl Feed {
                 continue;
             }
             tokio::select! {
-                item=receive(&mut rx,stats)=>{
+                item=receive(&mut rx,stats,index != 0)=>{
                     let Some((epoch,pkt))=item? else{active=false;continue};
                     if !view.enabled(index) || self.epoch.load(Acquire)!=epoch{
                         if !view.ready.load(Acquire){stats.skipped.fetch_add(1,Relaxed);}
@@ -443,13 +465,15 @@ mod tests {
         for n in 0..256 {
             tx.send(n).unwrap();
             for viewer in &mut healthy {
-                assert_eq!(receive(viewer, &stats).await.unwrap(), Some(n));
+                assert_eq!(receive(viewer, &stats, false).await.unwrap(), Some(n));
             }
         }
-        assert_eq!(receive(&mut slow, &stats).await.unwrap(), None);
+        assert_eq!(receive(&mut slow, &stats, false).await.unwrap(), None);
         assert_eq!(stats.lagged.load(Relaxed), 256);
+        assert_eq!(stats.audio_backlog.load(Relaxed), 256);
+        assert_eq!(stats.video_backlog.load(Relaxed), 0);
         tx.send(256).unwrap();
-        assert_eq!(receive(&mut slow, &stats).await.unwrap(), Some(256));
+        assert_eq!(receive(&mut slow, &stats, false).await.unwrap(), Some(256));
         drop(slow);
         assert_eq!(tx.receiver_count(), 2);
     }

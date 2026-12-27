@@ -112,7 +112,7 @@ export async function connectSfu(
       link.timer = null
       if (!up) updateVideos()
     }
-    if (up && pc.connectionState === 'connected') {
+    if ((up || !links.has('self')) && pc.connectionState === 'connected') {
       connected()
       note(t('متصل', 'Connected'))
     }

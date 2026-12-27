@@ -374,7 +374,10 @@ export function startSession() {
       return
     }
     for (const target of ['self', ...ids]) {
-      if (state.classroom && target !== 'self' && !members[target].allowed) {
+      if (
+        state.classroom &&
+        !members[target === 'self' ? uid : target].allowed
+      ) {
         drop(target)
         const tile = tiles.get(target)
         if (tile) tile.frames.show(null, false)
@@ -965,7 +968,12 @@ export function startSession() {
       const level = Math.max(Number($('budget').value), nextLevel(link, sample))
       worst = Math.max(worst, level)
       if (up) {
-        await applySender(link, level, !!display).catch(() =>
+        await applySender(
+          link,
+          level,
+          !!display,
+          state?.classroom ? Object.keys(state.members).length : 0,
+        ).catch(() =>
           note(t('تغییر کیفیت پشتیبانی نشد', 'Adaptation unavailable')),
         )
       } else {

@@ -1,5 +1,15 @@
 # Avatar · ICE recovery and transport migration
 
+## Resource lifetime and larger rooms
+
+Read [the measurements and commands](../testing/soak.md), [admission changes](../adr/0039-classroom-capacity.md) and [the peer lifetime decision](../adr/0040-peer-lifetime.md). A new weak-reference test failed on the published webrtc 0.20.0 after close. The local compatibility patch now passes explicit close and owner cancellation. In three five-minute six-seat meetings on one process per build, sampled peak private memory was 50.24 MiB on 494219f and 25.81 MiB on the candidate. A separate six-cycle test using the same browser build for both runs ended at 66.07 and 5.26 MiB respectively. CPU results varied by run length.
+
+The ten-seat meeting reached 100 connections with 90 advancing remote audio paths and 30 decoded video paths. A 32-seat classroom reached 32, 64 and 96 connections as two guests joined the teacher on stage. The fourth grant was rejected. Revoking permission closed the sender and subscriptions. Replay of both old offers failed as intended and fresh permission restored playback. Chrome tested hybrid migration, layered video, recording and ICE recovery. A synthetic leave initially caused a browser to attempt a reconnect during cleanup. The capacity probe now uses the UI leave action.
+
+One early full-class run ended with 223 subscriber lag drops. Pressure varied across runs. Another reached 4,452 drops and 12 video shortfalls that did not match pause counts. A two-worker trial accumulated 1,240 drops while promoting the third speaker. Separate audio backlog, video backlog and write timeout counters now complement the aggregate. The ingest loop yields on fast bursts of eight packets. Two strict video checks later failed. An instrumented repeat found seven missing-video observations matching acknowledged adaptive pause counts, with audio moving and full video back in the last three windows. The first post-yield repeat passed all six playback checks with zero lag drops through teardown. See the [capacity notes](../testing/soak.md#room-limits-and-video-policy) for the camera budget and limitations.
+
+Next run a multi-hour multi-room trial on a dedicated host with separate load generators and fixed power settings. Measure packet pressure during mass roster changes, verify authorized external TURN and real two-phone handover, and repeat the lifetime regression tests on an upstream update before removing the local patch.
+
 ## Default 0.20 engine after 0.12.0
 
 See [ADR 0038](../adr/0038-default-transport.md) and [fallback build](webrtc-020.md#build-and-roll-back). The normal server tree selects only webrtc 0.20.0. The optional legacy tree selects 0.17.4. Signaling now uses the 0.20 transport for classroom, meeting and hybrid SFU legs. Audio, full and preview video each have independent subscriber cursors.

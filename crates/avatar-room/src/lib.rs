@@ -60,13 +60,9 @@ impl<F: Publication> Room<F> {
         self.ended
             || self.members.is_empty() && self.empty_since.elapsed() > Duration::from_secs(900)
     }
-    /// One upstream per member and one downstream per other permitted publisher.
+    /// Each granted speaker uses one uplink and up to seats - 1 subscriptions.
     fn publisher_limit(&self, seats: usize) -> usize {
-        if self.classroom && seats > CAPACITY {
-            (ROOM_LINKS - seats) / (seats - 1)
-        } else {
-            CAPACITY
-        }
+        CAPACITY.min(ROOM_LINKS / seats.max(1))
     }
     fn publishers(&self) -> usize {
         self.members.values().filter(|m| m.allowed).count()
@@ -296,14 +292,14 @@ mod tests {
             join(&mut r, n, "").unwrap();
             r.apply("0", permit(n, true)).unwrap();
         }
-        assert_eq!(join(&mut r, 8, ""), Err("full"));
+        assert_eq!(join(&mut r, CAPACITY, ""), Err("full"));
         for n in 3..CAPACITY {
             r.apply("0", permit(n, false)).unwrap();
         }
         for n in CAPACITY..CLASS_CAPACITY {
             join(&mut r, n, "").unwrap();
         }
-        assert_eq!(join(&mut r, 16, ""), Err("full"));
+        assert_eq!(join(&mut r, CLASS_CAPACITY, ""), Err("full"));
         assert_eq!(r.apply("0", permit(3, true)), Err("publisher_limit"));
         assert!(!r.members["3"].feed.0.load(Relaxed));
         r.apply("0", permit(1, true)).unwrap();
@@ -314,7 +310,7 @@ mod tests {
         assert_eq!(join(&mut r, 15, &owner), Err("full"));
         for seats in 1..=CLASS_CAPACITY {
             let grants = seats.min(r.publisher_limit(seats));
-            assert!(seats + (seats - 1) * grants <= ROOM_LINKS);
+            assert!(seats * grants <= ROOM_LINKS);
         }
     }
     #[test]
@@ -450,11 +446,11 @@ mod tests {
     #[test]
     fn capacity() {
         let mut r = Room::<TestFeed>::new(false);
-        for n in 0..9 {
+        for n in 0..=CAPACITY {
             assert_eq!(
                 r.join(&n.to_string(), "guest", "", mpsc::channel(10).0)
                     .is_ok(),
-                n < 8
+                n < CAPACITY
             );
         }
     }

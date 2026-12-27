@@ -50,3 +50,7 @@
 [0037 · RustCrypto compatibility for rtc-dtls](0037-rtc-compat.md)
 
 [0038 · Default transport and independent subscribers](0038-default-transport.md)
+
+[0039 · Classroom connections and room capacity](0039-classroom-capacity.md)
+
+[0040 · Release transceivers on teardown](0040-peer-lifetime.md)

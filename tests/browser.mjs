@@ -83,15 +83,15 @@ async function check(pages, n) {
       after.every(
         (rows, j) =>
           rows.length === n &&
-          rows[0].out > 0 &&
-          rows
-            .slice(1)
-            .every(
-              (s, k) =>
-                s.packets > (before[j][k + 1]?.packets ?? Infinity) &&
-                s.v > (before[j][k + 1]?.v ?? Infinity) &&
-                s.a > (before[j][k + 1]?.a ?? Infinity),
-            ),
+          rows.every((s) => s.state === 'connected') &&
+          rows.filter((s) => s.out > 0).length === 1 &&
+          rows.filter(
+            (s, k) =>
+              s.packets > (before[j][k]?.packets ?? Infinity) &&
+              s.v > (before[j][k]?.v ?? Infinity) &&
+              s.a > (before[j][k]?.a ?? Infinity),
+          ).length ===
+            n - 1,
       )
     ) {
       console.log('verified', JSON.stringify(after))

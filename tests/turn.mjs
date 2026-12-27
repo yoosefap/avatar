@@ -225,7 +225,7 @@ async function isolation() {
       if (
         now.every(
           (r, j) =>
-            r.paths === 2 &&
+            r.paths === 1 &&
             r.emitted > before[j].emitted &&
             r.video > before[j].video,
         )

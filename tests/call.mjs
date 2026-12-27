@@ -219,6 +219,7 @@ try {
   await student.getByRole('button', { name: 'Unmute', exact: true }).waitFor()
   await wait(1200)
   assert((await stats(teacher)).every((s) => !s.v && !s.a))
+  assert.equal((await stats(student)).length, 1)
   await teacher.getByText('Allow', { exact: true }).click()
   await student.click('#audio')
   await student.click('#video')
@@ -226,32 +227,32 @@ try {
   await teacher.evaluate(() => {
     window.oldSubscription = peers[1].localDescription.sdp
   })
+  await student.evaluate(() => {
+    window.oldUpload = peers.find((p) =>
+      p.getTransceivers().some((t) => t.direction === 'sendonly'),
+    ).localDescription.sdp
+  })
   await teacher.getByText('Block', { exact: true }).click()
   await wait(1000)
-  // Keep sending after revocation to check enforcement independently of UI controls.
-  await student.evaluate(async () => {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: true,
-      audio: true,
+  assert.equal((await stats(student)).length, 1)
+  assert.equal((await stats(teacher)).length, 1)
+  await student.evaluate(() => {
+    signal.addEventListener('message', ({ data }) => {
+      const m = JSON.parse(data)
+      if (m.op === 'error' && m.request === 9002) window.denied = m.code
     })
-    const pc = peers.find(
-      (p) =>
-        p.getTransceivers().some((t) => t.direction === 'sendonly') &&
-        p.connectionState === 'connected',
+    signal.send(
+      JSON.stringify({
+        op: 'offer',
+        target: 'self',
+        request: 9002,
+        video: true,
+        sdp: window.oldUpload,
+      }),
     )
-    for (const tr of pc.getTransceivers())
-      await tr.sender.replaceTrack(
-        stream.getTracks().find((t) => t.kind === tr.receiver.track.kind),
-      )
+    delete window.oldUpload
   })
-  await wait(600)
-  const sent = (await stats(student))[0].out
-  const prev = await stats(teacher)
-  await wait(1000)
-  const next = await stats(teacher)
-  assert((await stats(student))[0].out > sent)
-  assert.equal(prev.length, 1)
-  assert.equal(next.length, 1)
+  await student.waitForFunction(() => window.denied === 'negotiation')
   // Replay a previously valid offer after the grant is revoked. The server
   // must reject it even if the subscriber ignores its roster.
   await teacher.evaluate(
@@ -274,16 +275,20 @@ try {
     await student.evaluate(() => member),
   )
   await teacher.waitForFunction(() => window.denied === 'negotiation')
-  assert.match(await metrics(), /rtc_sfu_links 3\b/)
+  assert.match(await metrics(), /rtc_sfu_links 2\b/)
   console.log('classroom gate OK')
   await teacher.click('#share')
   await teacher.getByText('Stop sharing', { exact: true }).waitFor()
   await wait(1400)
-  const first = (await stats(student))[1].v
+  const first = (await stats(student))[0].v
   await wait(1200)
-  assert((await stats(student))[1].v > first)
+  assert((await stats(student))[0].v > first)
   await teacher.click('#share')
   console.log('screen OK')
+  await teacher.getByText('Allow', { exact: true }).click()
+  await student.click('#audio')
+  await student.click('#video')
+  await check([teacher, student], 2)
   teacher.once('dialog', (d) => d.accept())
   await teacher.click('#end')
   await student.waitForSelector('#call', { state: 'hidden' })

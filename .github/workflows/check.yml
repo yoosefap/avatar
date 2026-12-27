@@ -77,6 +77,8 @@ jobs:
         if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
       - run: node scripts/run-test.mjs --release --scale
         if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
+      - run: node scripts/run-test.mjs --release --soak --cycles=1 --seconds=30 --seats=4 --label=ci
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
   dependencies:
     runs-on: ubuntu-latest
     steps:

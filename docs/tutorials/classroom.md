@@ -22,7 +22,9 @@ Use two separate browser profiles for a rehearsal. Alex will teach. Sam will ask
 
 ![Teacher view after granting Sam permission, with the publishing count, raised hand and Block action visible](../images/classroom.png)
 
-The example shows two permitted publishers with both cameras off. The **Publishing** count tracks grants, including the teacher. Muting a microphone retains the grant. At 16 seats there is room for the teacher and two other publishers. If admission or a new grant fails, release an unused grant and retry. The [admission policy](../adr/0024-selective-subscriptions.md) explains how the limit changes as students join.
+Above 16 seats, Avatar requests a camera limit of 15 frames per second and 540 kbit/s per publisher across encodings. Screen sharing keeps its own budget. A viewer with a weak connection may see fewer live videos while audio continues.
+
+The example shows two permitted publishers with both cameras off. The **Publishing** count tracks grants, including the teacher. Muting a microphone retains the grant. At 32 seats there is room for the teacher and two other publishers. If admission or a new grant fails, release an unused grant and retry. The [admission policy](../adr/0039-classroom-capacity.md) explains how the limit changes as students join.
 
 **Audio only** affects what the person clicking it receives. **Block** stops the student's publication for the room. **Remove** disconnects the student. Use **Lock room** before removal to prevent a fresh join with the same invitation. Use **Unlock** when you are ready to admit new guests.
 

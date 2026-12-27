@@ -11,6 +11,9 @@ pub struct Counters {
     pub bytes: AtomicU64,
     pub errors: AtomicU64,
     pub lagged: AtomicU64,
+    pub audio_backlog: AtomicU64,
+    pub video_backlog: AtomicU64,
+    pub send_timeouts: AtomicU64,
     pub skipped: Arc<AtomicU64>,
 }
 pub fn validate(sdp: &str, up: bool, video: bool) -> Result<()> {

@@ -2,7 +2,7 @@ use super::Counters;
 use anyhow::{Result, ensure};
 use avatar_transport::{self as transport, Output, Peer};
 use std::sync::{
-    Arc, OnceLock, Weak,
+    Arc, Mutex, Weak,
     atomic::{AtomicBool, AtomicU32, Ordering::Relaxed},
 };
 use tokio::time::{Duration, Instant};
@@ -14,7 +14,7 @@ use webrtc::{
 pub struct Feed {
     pub allowed: AtomicBool,
     tracks: [Output; 2],
-    source: OnceLock<Weak<webrtc::peer_connection::RTCPeerConnection>>,
+    source: Mutex<Weak<webrtc::peer_connection::RTCPeerConnection>>,
     ssrc: AtomicU32,
     low_ssrc: AtomicU32,
     preview: Output,
@@ -25,7 +25,7 @@ impl avatar_core::Publication for Feed {
         Arc::new(Self {
             allowed: AtomicBool::new(allowed),
             tracks: transport::tracks(),
-            source: OnceLock::new(),
+            source: Mutex::new(Weak::new()),
             ssrc: 0.into(),
             low_ssrc: 0.into(),
             preview: transport::preview(),
@@ -44,10 +44,20 @@ impl avatar_core::Publication for Feed {
 }
 impl Feed {
     pub fn publish(self: &Arc<Self>, pc: &Peer, stats: Arc<Counters>) -> Result<()> {
-        ensure!(
-            self.source.set(Arc::downgrade(pc)).is_ok(),
-            "already publishing"
-        );
+        {
+            let mut slot = self
+                .source
+                .lock()
+                .map_err(|_| anyhow::anyhow!("publisher lock"))?;
+            ensure!(
+                slot.upgrade()
+                    .is_none_or(|old| old.connection_state() == RTCPeerConnectionState::Closed),
+                "already publishing"
+            );
+            self.ssrc.store(0, Relaxed);
+            self.low_ssrc.store(0, Relaxed);
+            *slot = Arc::downgrade(pc);
+        }
         let feed = self.clone();
         pc.on_track(Box::new(move |track, _, _| {
             let feed = feed.clone();
@@ -86,7 +96,7 @@ impl Feed {
         Ok(())
     }
     pub async fn keyframe(&self) {
-        let Some(pc) = self.source.get().and_then(Weak::upgrade) else {
+        let Some(pc) = self.source.lock().ok().and_then(|s| s.upgrade()) else {
             return;
         };
         let sources = [self.ssrc.load(Relaxed), self.low_ssrc.load(Relaxed)];

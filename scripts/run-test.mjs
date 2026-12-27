@@ -17,10 +17,13 @@ const env = { ...process.env }
 for (const k of Object.keys(env)) if (k.startsWith('RTC_')) delete env[k]
 env.RTC_PORT = String(port)
 const simulcast = process.argv.includes('--simulcast')
+const workers = process.argv.find((arg) => arg.startsWith('--workers='))
+if (workers) env.RTC_WORKERS = workers.slice('--workers='.length)
 if (simulcast) env.RTC_SIMULCAST = 'true'
 process.env.AVATAR_TEST_BASE = 'http://127.0.0.1:' + port
 const server = spawn(
-  'target/' + exe + '/' + (echo ? 'examples/echo' : 'avatar-server'),
+  process.env.AVATAR_TEST_SERVER ||
+    'target/' + exe + '/' + (echo ? 'examples/echo' : 'avatar-server'),
   [],
   { windowsHide: true, stdio: 'inherit', env },
 )
@@ -40,17 +43,21 @@ try {
     await wait(100)
   }
   if (!ready || server.exitCode !== null) throw Error('server not ready')
-  await import(
-    echo
-      ? '../experiments/browser-interoperability/echo.mjs'
-      : simulcast
-        ? '../tests/simulcast.mjs'
-        : process.argv.includes('--hybrid')
-          ? '../tests/hybrid.mjs'
-          : process.argv.includes('--scale')
-            ? '../tests/scale.mjs'
-            : '../tests/call.mjs'
-  )
+  if (process.argv.includes('--soak')) {
+    const { soak } = await import('../tests/soak.mjs')
+    await soak(server.pid)
+  } else
+    await import(
+      echo
+        ? '../experiments/browser-interoperability/echo.mjs'
+        : simulcast
+          ? '../tests/simulcast.mjs'
+          : process.argv.includes('--hybrid')
+            ? '../tests/hybrid.mjs'
+            : process.argv.includes('--scale')
+              ? '../tests/scale.mjs'
+              : '../tests/call.mjs'
+    )
 } finally {
   server.kill()
 }
